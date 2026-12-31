@@ -1,0 +1,5 @@
+{
+  "name": "hello-visitor",
+  "description": "Web preview and README viewer for the hello-visitor repository.",
+  "requestFramePermissions": []
+}
