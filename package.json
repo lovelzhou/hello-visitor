@@ -8,9 +8,10 @@
     "build": "vite build",
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/readme.test.ts"
+    "test": "tsx --test src/utils/tripStats.test.ts src/utils/treeLayout.test.ts"
   },
   "dependencies": {
+    "lucide-react": "^1.98.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
