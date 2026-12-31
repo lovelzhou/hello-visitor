@@ -1,24 +1,35 @@
 import type { ThemeMode } from '../types/trip';
 
+export interface ThemeCanvasPalette {
+  skyTop: string;
+  skyMid: string;
+  skyBottom: string;
+  sunOrMoonCore: string;
+  sunOrMoonHalo: string;
+  farMountain: string;
+  midMountain: string;
+  valleyMist: string;
+  sunbeamColor: string;
+  meadowTop: string;
+  meadowBottom: string;
+  groundShadow: string;
+  grassBlade: string;
+  trunkDark: string;
+  trunkLight: string;
+  barkHighlight: string;
+  leafTones: [string, string, string, string];
+  particleColors: [string, string, string];
+  filamentColor: string;
+  filamentGlow: string;
+  starColor: string;
+}
+
 export interface ThemeDefinition {
   id: ThemeMode;
   name: string;
   shortLabel: string;
   description: string;
-  canvas: {
-    skyTop: string;
-    skyMid: string;
-    skyBottom: string;
-    mistGlow: string;
-    sunbeamColor: string;
-    trunkDark: string;
-    trunkLight: string;
-    barkHighlight: string;
-    leafTones: [string, string, string, string, string];
-    particleColors: [string, string, string];
-    filamentColor: string;
-    filamentGlow: string;
-  };
+  canvas: ThemeCanvasPalette;
 }
 
 export const THEME_DEFINITIONS: Record<ThemeMode, ThemeDefinition> = {
@@ -26,60 +37,76 @@ export const THEME_DEFINITIONS: Record<ThemeMode, ThemeDefinition> = {
     id: 'morning',
     name: '晨雾森语',
     shortLabel: '晨雾森语',
-    description: '暖白浅色 · 晨光林雾与飘落花瓣',
+    description: '暖白浅色 · 晨光远山与林间飘瓣',
     canvas: {
-      skyTop: '#F8F6EE',
-      skyMid: '#F1EFE4',
-      skyBottom: '#E6E4D6',
-      mistGlow: 'rgba(246, 224, 174, 0.34)',
-      sunbeamColor: 'rgba(255, 241, 200, 0.24)',
-      trunkDark: '#4D3C30',
-      trunkLight: '#735B49',
-      barkHighlight: 'rgba(186, 157, 126, 0.36)',
+      skyTop: '#FBF9F4',
+      skyMid: '#F2EFE6',
+      skyBottom: '#E6EDE5',
+      sunOrMoonCore: 'rgba(255, 244, 214, 0.72)',
+      sunOrMoonHalo: 'rgba(246, 224, 174, 0.28)',
+      farMountain: 'rgba(164, 184, 172, 0.26)',
+      midMountain: 'rgba(128, 154, 138, 0.22)',
+      valleyMist: 'rgba(251, 249, 244, 0.62)',
+      sunbeamColor: 'rgba(255, 242, 206, 0.26)',
+      meadowTop: 'rgba(216, 226, 208, 0.72)',
+      meadowBottom: 'rgba(198, 212, 190, 0.85)',
+      groundShadow: 'rgba(54, 72, 58, 0.17)',
+      grassBlade: 'rgba(107, 146, 114, 0.36)',
+      trunkDark: '#5A4638',
+      trunkLight: '#7B6351',
+      barkHighlight: 'rgba(202, 172, 138, 0.34)',
       leafTones: [
-        'rgba(89, 134, 96, 0.62)',
-        'rgba(116, 159, 114, 0.56)',
-        'rgba(148, 181, 134, 0.52)',
-        'rgba(67, 108, 80, 0.58)',
-        'rgba(196, 178, 116, 0.45)',
+        'rgba(107, 158, 120, 0.56)',
+        'rgba(138, 184, 146, 0.52)',
+        'rgba(178, 207, 168, 0.48)',
+        'rgba(217, 184, 130, 0.42)',
       ],
       particleColors: [
-        'rgba(235, 198, 186, 0.72)',
-        'rgba(245, 223, 210, 0.68)',
-        'rgba(222, 188, 146, 0.58)',
+        'rgba(232, 192, 182, 0.74)',
+        'rgba(245, 224, 212, 0.70)',
+        'rgba(217, 184, 130, 0.60)',
       ],
-      filamentColor: 'rgba(140, 112, 68, 0.58)',
-      filamentGlow: 'rgba(217, 167, 74, 0.42)',
+      filamentColor: 'rgba(150, 116, 66, 0.64)',
+      filamentGlow: 'rgba(200, 138, 59, 0.36)',
+      starColor: 'rgba(255, 255, 255, 0)',
     },
   },
   night: {
     id: 'night',
     name: '暮色星萤',
     shortLabel: '暮色星萤',
-    description: '暗夜深色 · 月雾松影与流萤微光',
+    description: '暗夜深色 · 远山月雾与星点流萤',
     canvas: {
-      skyTop: '#081018',
-      skyMid: '#0E1B26',
-      skyBottom: '#152530',
-      mistGlow: 'rgba(92, 156, 168, 0.16)',
-      sunbeamColor: 'rgba(148, 196, 214, 0.08)',
-      trunkDark: '#1A2329',
-      trunkLight: '#2E3B42',
-      barkHighlight: 'rgba(130, 166, 176, 0.22)',
+      skyTop: '#0B131E',
+      skyMid: '#132030',
+      skyBottom: '#1B2D3A',
+      sunOrMoonCore: 'rgba(232, 240, 244, 0.38)',
+      sunOrMoonHalo: 'rgba(98, 182, 165, 0.16)',
+      farMountain: 'rgba(19, 34, 49, 0.72)',
+      midMountain: 'rgba(15, 28, 40, 0.84)',
+      valleyMist: 'rgba(98, 164, 174, 0.12)',
+      sunbeamColor: 'rgba(156, 204, 218, 0.08)',
+      meadowTop: 'rgba(22, 42, 48, 0.88)',
+      meadowBottom: 'rgba(13, 24, 34, 0.96)',
+      groundShadow: 'rgba(4, 9, 14, 0.48)',
+      grassBlade: 'rgba(98, 182, 165, 0.22)',
+      trunkDark: '#2A2422',
+      trunkLight: '#453B36',
+      barkHighlight: 'rgba(142, 176, 182, 0.22)',
       leafTones: [
-        'rgba(34, 86, 84, 0.66)',
-        'rgba(48, 108, 100, 0.58)',
-        'rgba(26, 66, 72, 0.68)',
-        'rgba(68, 128, 116, 0.46)',
-        'rgba(116, 156, 148, 0.34)',
+        'rgba(28, 66, 71, 0.66)',
+        'rgba(41, 89, 92, 0.58)',
+        'rgba(62, 120, 114, 0.50)',
+        'rgba(109, 157, 136, 0.36)',
       ],
       particleColors: [
-        'rgba(246, 206, 112, 0.92)',
-        'rgba(255, 229, 156, 0.84)',
-        'rgba(182, 232, 188, 0.72)',
+        'rgba(232, 193, 112, 0.92)',
+        'rgba(248, 224, 156, 0.86)',
+        'rgba(98, 182, 165, 0.76)',
       ],
-      filamentColor: 'rgba(232, 194, 114, 0.62)',
-      filamentGlow: 'rgba(246, 206, 112, 0.52)',
+      filamentColor: 'rgba(232, 193, 112, 0.68)',
+      filamentGlow: 'rgba(232, 193, 112, 0.44)',
+      starColor: 'rgba(232, 238, 246, 0.78)',
     },
   },
 };

@@ -52,9 +52,19 @@ export function groupTripsByYear(trips: Trip[]): YearGroup[] {
     .map(([year, groupTrips]) => ({ year, trips: groupTrips }));
 }
 
+/**
+ * Growth stage mapping per DESIGN.md v1.0:
+ * 0 -> Lv.0 种子初埋
+ * 1-2 -> Lv.1 破土萌芽
+ * 3-5 -> Lv.2 枝叶初展
+ * 6-10 -> Lv.3 繁荫成林
+ * 11+ -> Lv.4 岁月古树
+ * Progress is strictly monotonic from 0 to 100 across 0..12 trips so crossing a level never drops progress backward.
+ */
 export function computeGrowthStats(trips: Trip[]): GrowthStats {
   const tripCount = trips.length;
   const demoCount = trips.filter((t) => t.isDemo).length;
+  const userCount = tripCount - demoCount;
   const provinces = new Set(trips.map((t) => t.province));
   const badges = new Set(trips.map((t) => t.ecoBadge.id));
   const photoCount = trips.reduce((sum, t) => sum + t.photoCount, 0);
@@ -67,40 +77,43 @@ export function computeGrowthStats(trips: Trip[]): GrowthStats {
         ? `${years[0]}年`
         : `${years[0]}—${years[years.length - 1]}`;
 
-  let level = 1;
-  let stageName = '初萌种子';
-  let stageSummary = '种下第一段旅程，让旅树抽出新芽';
-  let progressPercent = 15;
+  let level = 0;
+  let stageName = '种子初埋';
+  let stageSummary = '尚无本地记录，等待种下第一段旅程';
 
   if (tripCount >= 1 && tripCount <= 2) {
     level = 1;
-    stageName = '幼苗初绽';
-    stageSummary = '枝芽刚刚舒展，等待更多远方浇灌';
-    progressPercent = 35;
+    stageName = '破土萌芽';
+    stageSummary = '新芽已破土而出，期待更多风物浇灌';
   } else if (tripCount >= 3 && tripCount <= 5) {
     level = 2;
-    stageName = '青枝舒展';
+    stageName = '枝叶初展';
     stageSummary = '四季足迹已成枝叶，林风开始有回响';
-    progressPercent = Math.min(100, Math.round((tripCount / 6) * 100));
   } else if (tripCount >= 6 && tripCount <= 10) {
     level = 3;
-    stageName = '繁荫旅树';
+    stageName = '繁荫成林';
     stageSummary = '枝干丰茂，足以承托整段山海岁月';
-    progressPercent = Math.min(100, Math.round(((tripCount - 5) / 6) * 100));
-  } else if (tripCount > 10) {
+  } else if (tripCount >= 11) {
     level = 4;
-    stageName = '参天年轮';
+    stageName = '岁月古树';
     stageSummary = '年轮绵延，每一条枝脉都是世界的一角';
-    progressPercent = 100;
   }
+
+  const progressPercent = Math.min(100, Math.round((tripCount / 11) * 100));
+  const progressRuleLabel =
+    tripCount >= 11
+      ? `已达最高成长阶段（当前 ${tripCount} 段）`
+      : `按本地旅程数累计成长（${tripCount} / 11 段达岁月古树）`;
 
   return {
     level,
     stageName,
     stageSummary,
     progressPercent,
+    progressRuleLabel,
     tripCount,
     demoCount,
+    userCount,
     provinceCount: provinces.size,
     ecoBadgeCount: badges.size,
     photoCount,

@@ -10,53 +10,58 @@ import {
   Video,
 } from 'lucide-react';
 import { formatChineseDate } from '../utils/tripStats';
-import type { Trip } from '../types/trip';
+import type { ThemeMode, Trip } from '../types/trip';
+import { EcoBadgeIcon } from './EcoBadgeIcon';
 
 interface TripDetailCanvasProps {
   trip: Trip;
+  theme: ThemeMode;
 }
 
-export function TripDetailCanvas({ trip }: TripDetailCanvasProps) {
+export function TripDetailCanvas({ trip, theme }: TripDetailCanvasProps) {
   const [heroError, setHeroError] = useState(false);
+  const badgeAccent =
+    theme === 'night' ? trip.ecoBadge.accentDark : trip.ecoBadge.accentLight;
 
   return (
     <article
       aria-label={`旅程详情：${trip.title}`}
-      className="mx-auto w-full max-w-5xl px-5 pb-16 pt-6 sm:px-8 lg:px-10 lg:pt-8"
+      className="tt-animate-crossfade mx-auto w-full max-w-5xl px-4 pb-16 pt-5 sm:px-8 lg:px-10 lg:pt-8"
     >
       {/* 1. Hero 封面头图 */}
-      <header className="relative overflow-hidden rounded-2xl border border-[#DFD8C6] bg-[#1D241E] dark:border-[#243947]">
-        <div className="relative aspect-[16/9] min-h-[280px] w-full sm:min-h-[360px]">
+      <header className="relative overflow-hidden rounded-2xl border border-[var(--tt-border-subtle)] bg-[#142029] shadow-[var(--tt-shadow-soft)]">
+        <div className="relative aspect-[16/9] min-h-[270px] w-full sm:min-h-[360px]">
           {!heroError ? (
             <img
-              key={trip.id}
               src={trip.coverImage}
               alt={trip.coverAlt}
-              referrerPolicy="no-referrer"
               onError={() => setHeroError(true)}
               className="h-full w-full object-cover"
             />
           ) : (
             <div
-              className="flex h-full w-full items-center justify-center p-8 text-center font-serif text-2xl text-[#FAF8F1]"
-              style={{ backgroundColor: trip.ecoBadge.accentHex }}
+              className="flex h-full w-full items-center justify-center p-8 text-center font-serif text-2xl text-[#FAF7F0]"
+              style={{ backgroundColor: badgeAccent }}
             >
               {trip.title}
             </div>
           )}
 
+          {/* Dual top & bottom gradient scrims for crisp readable typography */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-black/84 via-black/32 to-black/48"
+            className="absolute inset-0 bg-gradient-to-t from-black/84 via-black/26 to-black/52"
           />
 
           <div className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-white/95 sm:px-8">
-            <span className="font-medium">{trip.isDemo ? '示范旅程' : '本地旅程'}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-black/45 px-2.5 py-1 font-medium backdrop-blur-xs">
+              {trip.isDemo ? '示范旅程' : '本地旅程'}
+            </span>
             <span className="text-white/90">{trip.assetAttribution}</span>
           </div>
 
-          <div className="absolute inset-x-0 bottom-0 px-5 pb-6 pt-12 text-[#FAF8F1] sm:px-8 sm:pb-8">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/85 sm:text-sm">
+          <div className="absolute inset-x-0 bottom-0 px-5 pb-6 pt-12 text-[#FAF7F0] sm:px-8 sm:pb-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/90 sm:text-sm">
               <span className="inline-flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {trip.location}
@@ -67,16 +72,20 @@ export function TripDetailCanvas({ trip }: TripDetailCanvasProps) {
                 {formatChineseDate(trip.date)}
               </span>
               <span aria-hidden="true">·</span>
-              <span>
+              <span className="inline-flex items-center gap-1.5">
+                <EcoBadgeIcon
+                  category={trip.ecoBadge.id}
+                  className="h-3.5 w-3.5 shrink-0"
+                />
                 {trip.ecoBadge.label}（{trip.ecoBadge.seasonLabel}）
               </span>
             </div>
 
-            <h1 className="mt-2.5 font-serif text-[clamp(1.85rem,3.4vw,3rem)] font-semibold leading-[1.14] tracking-tight text-white [text-wrap:balance]">
+            <h1 className="mt-2.5 font-serif text-[clamp(1.75rem,3.3vw,2.85rem)] font-semibold leading-[1.16] tracking-tight text-white [text-wrap:balance]">
               {trip.title}
             </h1>
 
-            <p className="mt-1.5 text-sm text-white/85 sm:text-base">
+            <p className="mt-1.5 text-sm text-white/88 sm:text-base">
               {trip.subtitle}
             </p>
 
@@ -90,106 +99,118 @@ export function TripDetailCanvas({ trip }: TripDetailCanvasProps) {
       {/* 2. 影院放映区（M3-02 规划中） */}
       <section
         aria-labelledby="cinema-section-heading"
-        className="mt-10 rounded-2xl border border-[#DFD8C6] bg-[#FAF8F1] p-6 dark:border-[#223644] dark:bg-[#101E29] sm:p-8"
+        className="mt-8 rounded-2xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] p-6 shadow-[var(--tt-shadow-soft)] sm:p-8"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[#E7E1CF] pb-4 dark:border-[#1E313E]">
+        <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-[var(--tt-border-subtle)] pb-4">
           <div>
             <h2
               id="cinema-section-heading"
-              className="font-serif text-xl font-semibold text-[#1D241E] dark:text-[#F1F5F1]"
+              className="font-serif text-xl font-semibold text-[var(--tt-text-primary)]"
             >
               沉浸影院放映区
             </h2>
-            <p className="mt-1 text-xs text-[#5E675F] dark:text-[#96AAB4]">
+            <p className="mt-1 text-xs text-[var(--tt-text-secondary)]">
               双标签切换：AI 卡点 Vlog 影集与实拍 MP4/WebM 视频播放
             </p>
           </div>
-          <span className="font-mono text-xs font-medium text-[#2F6B4F] dark:text-[#E0B354]">
+          <span className="font-mono text-xs font-medium text-[var(--tt-accent-primary)]">
             规划中 · M3-02 阶段实现
           </span>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-[#E7E1CF] bg-white/70 p-5 dark:border-[#1F3340] dark:bg-[#0B161F]/70">
-            <div className="flex items-center gap-2 text-sm font-medium text-[#1D241E] dark:text-[#EDF2EC]">
-              <Clapperboard className="h-4 w-4 text-[#2F6B4F] dark:text-[#E0B354]" aria-hidden="true" />
+          <div className="tt-interactive rounded-xl border border-[var(--tt-border-subtle)] bg-[var(--tt-bg-workbench)] p-5 hover:border-[var(--tt-border-strong)]">
+            <div className="flex items-center gap-2 text-sm font-medium text-[var(--tt-text-primary)]">
+              <Clapperboard
+                className="h-4 w-4 text-[var(--tt-accent-primary)]"
+                aria-hidden="true"
+              />
               <span>AI 卡点 Vlog 影集（待实现）</span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#59625A] dark:text-[#9AB0BA]">
+            <p className="mt-2 text-xs leading-relaxed text-[var(--tt-text-secondary)]">
               将在 M3-02 提供浏览器照片动画（Ken Burns 运镜）、分镜字幕轨、进度条拖动、16:9 / 9:16 比例切换与可选伴奏开关。当前 M1 阶段不模拟播放。
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E7E1CF] bg-white/70 p-5 dark:border-[#1F3340] dark:bg-[#0B161F]/70">
-            <div className="flex items-center gap-2 text-sm font-medium text-[#1D241E] dark:text-[#EDF2EC]">
-              <Video className="h-4 w-4 text-[#2F6B4F] dark:text-[#E0B354]" aria-hidden="true" />
+          <div className="tt-interactive rounded-xl border border-[var(--tt-border-subtle)] bg-[var(--tt-bg-workbench)] p-5 hover:border-[var(--tt-border-strong)]">
+            <div className="flex items-center gap-2 text-sm font-medium text-[var(--tt-text-primary)]">
+              <Video
+                className="h-4 w-4 text-[var(--tt-accent-primary)]"
+                aria-hidden="true"
+              />
               <span>实拍 MP4 / WebM 视频（待实现）</span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-[#59625A] dark:text-[#9AB0BA]">
+            <p className="mt-2 text-xs leading-relaxed text-[var(--tt-text-secondary)]">
               依赖 M2-02 本地视频上传与 IndexedDB Blob 存储，支持真实播放、切换标签自动暂停及异常编码错误反馈。
             </p>
           </div>
         </div>
       </section>
 
-      {/* 3. 园丁散文游记与旅程色卡 */}
+      {/* 3. 园丁散文游记与旅程 5 色卡 */}
       <section
         aria-labelledby="prose-section-heading"
-        className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12"
+        className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_272px]"
       >
-        <div className="lg:col-span-7 rounded-2xl border border-[#DFD8C6] bg-[#FAF8F1] p-6 dark:border-[#223644] dark:bg-[#101E29] sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E1CF] pb-4 dark:border-[#1E313E]">
+        <div className="rounded-2xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] p-6 shadow-[var(--tt-shadow-soft)] sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--tt-border-subtle)] pb-4">
             <h2
               id="prose-section-heading"
-              className="inline-flex items-center gap-2 font-serif text-xl font-semibold text-[#1D241E] dark:text-[#F1F5F1]"
+              className="inline-flex items-center gap-2 font-serif text-xl font-semibold text-[var(--tt-text-primary)]"
             >
-              <BookOpen className="h-4 w-4 text-[#2F6B4F] dark:text-[#E0B354]" aria-hidden="true" />
+              <BookOpen
+                className="h-4 w-4 text-[var(--tt-accent-primary)]"
+                aria-hidden="true"
+              />
               <span>园丁散文游记</span>
             </h2>
-            <span className="text-xs text-[#646D64] dark:text-[#8FA4AF]">
+            <span className="text-xs text-[var(--tt-text-muted)]">
               示范文本 · 自动生成将于 M4-01 接入
             </span>
           </div>
 
-          <div className="mt-5 space-y-4 text-[15px] leading-[1.85] text-[#2F3730] dark:text-[#D5E0E5]">
+          <div className="mt-5 space-y-4 text-[15px] leading-[1.85] text-[var(--tt-text-primary)]">
             {trip.prose.map((paragraph, idx) => (
               <p key={idx}>{paragraph}</p>
             ))}
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl border border-[#DFD8C6] bg-[#FAF8F1] p-6 dark:border-[#223644] dark:bg-[#101E29] sm:p-8">
-          <div className="flex items-center justify-between gap-2 border-b border-[#E7E1CF] pb-4 dark:border-[#1E313E]">
-            <h2 className="inline-flex items-center gap-2 font-serif text-xl font-semibold text-[#1D241E] dark:text-[#F1F5F1]">
-              <Palette className="h-4 w-4 text-[#2F6B4F] dark:text-[#E0B354]" aria-hidden="true" />
+        <div className="rounded-2xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] p-6 shadow-[var(--tt-shadow-soft)]">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--tt-border-subtle)] pb-4">
+            <h2 className="inline-flex items-center gap-2 font-serif text-xl font-semibold text-[var(--tt-text-primary)]">
+              <Palette
+                className="h-4 w-4 text-[var(--tt-accent-primary)]"
+                aria-hidden="true"
+              />
               <span>旅程色卡</span>
             </h2>
-            <span className="font-mono text-xs text-[#646D64] dark:text-[#8FA4AF] tabular-nums">
+            <span className="font-mono text-xs text-[var(--tt-text-muted)] tabular-nums">
               {trip.palette.length} 色
             </span>
           </div>
 
-          <ul className="mt-5 space-y-3">
+          <ul className="mt-5 space-y-2.5">
             {trip.palette.map((swatch) => (
               <li
                 key={swatch.hex}
-                className="flex items-center gap-3.5 rounded-xl border border-[#E7E1CF] bg-white/75 p-3 dark:border-[#1F3340] dark:bg-[#0B161F]/70"
+                className="tt-interactive flex items-center gap-3 rounded-xl border border-[var(--tt-border-subtle)] bg-[var(--tt-bg-workbench)] p-2.5 hover:border-[var(--tt-border-strong)]"
               >
                 <span
                   aria-hidden="true"
-                  className="h-10 w-10 rounded-lg border border-black/10 shrink-0"
+                  className="h-9 w-9 rounded-lg border border-black/10 shrink-0"
                   style={{ backgroundColor: swatch.hex }}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-medium text-[#1D241E] dark:text-[#EDF2EC]">
+                    <span className="text-sm font-medium text-[var(--tt-text-primary)] truncate">
                       {swatch.name}
                     </span>
-                    <span className="font-mono text-xs text-[#5A635B] dark:text-[#96AAB4] tabular-nums">
+                    <span className="font-mono text-[11px] text-[var(--tt-text-secondary)] tabular-nums shrink-0">
                       {swatch.hex}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-[#646D64] dark:text-[#8FA4AF] truncate">
+                  <p className="mt-0.5 text-[11px] text-[var(--tt-text-muted)] truncate">
                     {swatch.note}
                   </p>
                 </div>
@@ -202,34 +223,40 @@ export function TripDetailCanvas({ trip }: TripDetailCanvasProps) {
       {/* 4. 底部不对称照片画廊（M3-03）与独立 HTML 导出（M4-03） */}
       <section
         aria-label="后续阶段规划模块"
-        className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2"
+        className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2"
       >
-        <div className="rounded-2xl border border-[#DFD8C6] bg-[#FAF8F1] p-6 dark:border-[#223644] dark:bg-[#101E29]">
+        <div className="tt-interactive rounded-2xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] p-6 shadow-[var(--tt-shadow-soft)] hover:border-[var(--tt-border-strong)]">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-[#1D241E] dark:text-[#F1F5F1]">
-              <Images className="h-4 w-4 text-[#2F6B4F] dark:text-[#E0B354]" aria-hidden="true" />
+            <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-[var(--tt-text-primary)]">
+              <Images
+                className="h-4 w-4 text-[var(--tt-accent-primary)]"
+                aria-hidden="true"
+              />
               <span>不对称照片画廊与灯箱</span>
             </h2>
-            <span className="font-mono text-xs text-[#2F6B4F] dark:text-[#E0B354]">
+            <span className="font-mono text-xs text-[var(--tt-accent-primary)] shrink-0">
               M3-03 规划中
             </span>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-[#59625A] dark:text-[#9AB0BA]">
+          <p className="mt-3 text-xs leading-relaxed text-[var(--tt-text-secondary)]">
             当前示范旅程含 {trip.photoCount} 张离线封面图；多图不对称排版、全屏灯箱及键盘左右切换与 Esc 焦点恢复将在 M3-03 实现。
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#DFD8C6] bg-[#FAF8F1] p-6 dark:border-[#223644] dark:bg-[#101E29]">
+        <div className="tt-interactive rounded-2xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] p-6 shadow-[var(--tt-shadow-soft)] hover:border-[var(--tt-border-strong)]">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-[#1D241E] dark:text-[#F1F5F1]">
-              <FileCode2 className="h-4 w-4 text-[#2F6B4F] dark:text-[#E0B354]" aria-hidden="true" />
+            <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-[var(--tt-text-primary)]">
+              <FileCode2
+                className="h-4 w-4 text-[var(--tt-accent-primary)]"
+                aria-hidden="true"
+              />
               <span>单文件 HTML 游记导出</span>
             </h2>
-            <span className="font-mono text-xs text-[#2F6B4F] dark:text-[#E0B354]">
+            <span className="font-mono text-xs text-[var(--tt-accent-primary)] shrink-0">
               M4-03 规划中
             </span>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-[#59625A] dark:text-[#9AB0BA]">
+          <p className="mt-3 text-xs leading-relaxed text-[var(--tt-text-secondary)]">
             将在 M4-03 支持预览并下载可离线独立打开的单文件 HTML 游记（包含媒体体积提示与安全文本转义），不依赖原站临时链接。
           </p>
         </div>

@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, PanelLeftOpen } from 'lucide-react';
-import type { Trip, YearGroup } from '../types/trip';
+import { useCallback, useRef, useState } from 'react';
+import { ArrowLeft, PanelLeftOpen, Plus } from 'lucide-react';
+import type { ThemeMode, Trip, YearGroup } from '../types/trip';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { TimelineSidebar } from './TimelineSidebar';
 import { TripDetailCanvas } from './TripDetailCanvas';
 
 interface WorkbenchViewProps {
   yearGroups: YearGroup[];
-  selectedTrip: Trip;
+  selectedTrip: Trip | null;
   totalTrips: number;
+  theme: ThemeMode;
+  isReturning: boolean;
   onSelectTrip: (tripId: string) => void;
   onReturnTree: () => void;
   onOpenNewTrip: () => void;
@@ -17,34 +20,34 @@ export function WorkbenchView({
   yearGroups,
   selectedTrip,
   totalTrips,
+  theme,
+  isReturning,
   onSelectTrip,
   onReturnTree,
   onOpenNewTrip,
 }: WorkbenchViewProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const drawerPanelRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!mobileDrawerOpen) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileDrawerOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileDrawerOpen]);
+  const closeMobileDrawer = useCallback(() => {
+    setMobileDrawerOpen(false);
+  }, []);
+
+  useFocusTrap(drawerPanelRef, mobileDrawerOpen, closeMobileDrawer);
 
   return (
-    <div className="min-h-screen bg-[#F6F4EC] pt-[72px] text-[#1D241E] dark:bg-[#0B1218] dark:text-[#EDF2EC]">
-      {/* 移动端顶部工作台工具栏 */}
-      <div className="sticky top-[72px] z-20 flex items-center justify-between gap-3 border-b border-[#E2DCCB] bg-[#F6F4EC]/95 px-4 py-2.5 backdrop-blur-md dark:border-[#1E313E] dark:bg-[#0B1218]/95 lg:hidden">
+    <div
+      className={`min-h-screen bg-[var(--tt-bg-workbench)] pt-[56px] text-[var(--tt-text-primary)] transition-[opacity,transform] duration-300 ease-out ${
+        isReturning ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
+      }`}
+    >
+      {/* 移动端顶部工作台工具栏（52px） */}
+      <div className="sticky top-[56px] z-20 flex min-h-[52px] items-center justify-between gap-3 border-b border-[var(--tt-border-subtle)] px-4 py-1 tt-glass-l2 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileDrawerOpen(true)}
           aria-expanded={mobileDrawerOpen}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#D4CDBB] bg-white/85 px-3 py-1.5 text-xs font-medium text-[#1D241E] focus-visible:outline-2 focus-visible:outline-[#2F6B4F] dark:border-[#2B4251] dark:bg-[#132431] dark:text-[#EDF2EC] cursor-pointer whitespace-nowrap"
+          className="tt-interactive inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] px-3 text-xs font-medium text-[var(--tt-text-primary)] hover:border-[var(--tt-border-strong)] cursor-pointer whitespace-nowrap"
         >
           <PanelLeftOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>时光丝线（{totalTrips}）</span>
@@ -53,7 +56,7 @@ export function WorkbenchView({
         <button
           type="button"
           onClick={onReturnTree}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#2F6B4F] hover:bg-[#EAE5D7] focus-visible:outline-2 focus-visible:outline-[#2F6B4F] dark:text-[#E0B354] dark:hover:bg-[#152735] cursor-pointer whitespace-nowrap"
+          className="tt-interactive inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-[var(--tt-accent-primary)] hover:bg-[var(--tt-surface-2)] cursor-pointer whitespace-nowrap"
         >
           <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>返回成长树</span>
@@ -62,10 +65,10 @@ export function WorkbenchView({
 
       <div className="mx-auto flex max-w-[1440px]">
         {/* 桌面端 248px 极窄纵向时间线 */}
-        <div className="hidden lg:block lg:sticky lg:top-[72px] lg:h-[calc(100vh-72px)] lg:shrink-0">
+        <div className="tt-animate-slide-left hidden lg:block lg:sticky lg:top-[56px] lg:h-[calc(100vh-56px)] lg:shrink-0">
           <TimelineSidebar
             yearGroups={yearGroups}
-            selectedTripId={selectedTrip.id}
+            selectedTripId={selectedTrip?.id ?? ''}
             onSelectTrip={onSelectTrip}
             onReturnTree={onReturnTree}
             onOpenNewTrip={onOpenNewTrip}
@@ -73,34 +76,78 @@ export function WorkbenchView({
         </div>
 
         {/* 右侧超大沉浸式详情画布 */}
-        <main className="min-w-0 flex-1">
-          <TripDetailCanvas key={selectedTrip.id} trip={selectedTrip} />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="tt-animate-rise min-w-0 flex-1 outline-none"
+        >
+          {selectedTrip ? (
+            <TripDetailCanvas
+              key={selectedTrip.id}
+              trip={selectedTrip}
+              theme={theme}
+            />
+          ) : (
+            <div className="mx-auto max-w-xl px-6 py-20 text-center">
+              <div className="rounded-2xl border border-[var(--tt-border-subtle)] bg-[var(--tt-surface-1)] p-8 shadow-[var(--tt-shadow-soft)]">
+                <h1 className="font-serif text-2xl font-semibold text-[var(--tt-text-primary)]">
+                  时光丝线尚待点亮
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[var(--tt-text-secondary)]">
+                  当前画布下还没有旅程记录。你可以返回成长树欣赏幼苗姿态，或了解 M2 本地上传与持久化规划。
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onReturnTree}
+                    className="tt-interactive inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--tt-border-subtle)] bg-[var(--tt-bg-workbench)] px-4 text-sm font-medium text-[var(--tt-text-primary)] hover:border-[var(--tt-border-strong)] cursor-pointer"
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>返回成长树</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenNewTrip}
+                    className="tt-interactive inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--tt-accent-primary)] px-4 text-sm font-medium text-[var(--tt-accent-ink)] hover:bg-[var(--tt-accent-hover)] cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>查看 M2 上传规划</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </main>
       </div>
 
-      {/* 移动端折叠时间线抽屉 */}
+      {/* 移动端折叠时间线抽屉（含完整焦点陷阱与恢复） */}
       {mobileDrawerOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="时光丝线抽屉"
-          className="fixed inset-0 z-40 flex bg-black/45 backdrop-blur-xs lg:hidden"
-          onClick={() => setMobileDrawerOpen(false)}
+          className="fixed inset-0 z-40 flex bg-black/48 backdrop-blur-xs lg:hidden"
+          onClick={closeMobileDrawer}
         >
           <div
-            className="h-full"
+            ref={drawerPanelRef}
+            tabIndex={-1}
+            className="tt-animate-slide-left h-full outline-none"
             onClick={(event) => event.stopPropagation()}
           >
             <TimelineSidebar
               yearGroups={yearGroups}
-              selectedTripId={selectedTrip.id}
+              selectedTripId={selectedTrip?.id ?? ''}
               onSelectTrip={onSelectTrip}
-              onReturnTree={onReturnTree}
+              onReturnTree={() => {
+                closeMobileDrawer();
+                onReturnTree();
+              }}
               onOpenNewTrip={() => {
-                setMobileDrawerOpen(false);
+                closeMobileDrawer();
                 onOpenNewTrip();
               }}
-              onCloseMobile={() => setMobileDrawerOpen(false)}
+              onCloseMobile={closeMobileDrawer}
               isMobileDrawer
             />
           </div>

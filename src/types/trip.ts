@@ -2,13 +2,21 @@ export type ThemeMode = 'morning' | 'night';
 
 export type AppView = 'tree' | 'workbench';
 
+export type TransitionPhase =
+  | 'idle'
+  | 'entering-workbench'
+  | 'returning-tree';
+
+export type BreakpointTier = 'mobile' | 'tablet' | 'laptop' | 'desktop';
+
 export type EcoCategory = 'coast' | 'highland' | 'heritage' | 'snow';
 
 export interface EcoBadge {
   id: EcoCategory;
   label: string;
   seasonLabel: string;
-  accentHex: string;
+  accentLight: string;
+  accentDark: string;
 }
 
 export interface TripPaletteSwatch {
@@ -46,8 +54,10 @@ export interface GrowthStats {
   stageName: string;
   stageSummary: string;
   progressPercent: number;
+  progressRuleLabel: string;
   tripCount: number;
   demoCount: number;
+  userCount: number;
   provinceCount: number;
   ecoBadgeCount: number;
   photoCount: number;
@@ -74,33 +84,77 @@ export interface LeafNode {
   phase: number;
   speed: number;
   toneIndex: number;
-  opacity: number;
   swayAmp: number;
 }
 
 export interface TreeAnchor {
+  tripId: string;
   index: number;
-  branchTipX: number;
-  branchTipY: number;
-  stringLength: number;
+  branchTipWorldX: number;
+  branchTipWorldY: number;
+  stringLengthWorld: number;
   swayPhase: number;
-  swayAmp: number;
-  depthFactor: number;
+  swayAmpWorld: number;
 }
 
-export interface TreeGeometry {
+export interface TreeWorldBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
   width: number;
   height: number;
+}
+
+export interface TreeWorld {
   trunkBaseX: number;
   trunkBaseY: number;
+  canopyRadius: number;
+  bounds: TreeWorldBounds;
   branches: BranchSegment[];
   leaves: LeafNode[];
   anchors: TreeAnchor[];
 }
 
-export interface OrbScreenPosition {
-  tipX: number;
-  tipY: number;
-  orbX: number;
-  orbY: number;
+export interface TreeCamera {
+  /** World X coordinate shown at viewport focal X */
+  x: number;
+  /** World Y coordinate shown at viewport focal Y */
+  y: number;
+  /** Scale multiplier (CSS px per world unit) */
+  scale: number;
+}
+
+export interface ViewportMetrics {
+  width: number;
+  height: number;
+  tier: BreakpointTier;
+  /** Screen X/Y where camera (x, y) projects */
+  focalX: number;
+  focalY: number;
+  /** Safe rect where default full-tree view should place orbs */
+  safeLeft: number;
+  safeRight: number;
+  safeTop: number;
+  safeBottom: number;
+}
+
+export interface OrbDisplayMetrics {
+  mode: 'desktop-capsule' | 'mobile-medallion' | 'dense-seed';
+  width: number;
+  height: number;
+  attachOffsetX: number;
+  attachOffsetY: number;
+}
+
+export interface ProjectedOrb {
+  tripId: string;
+  tipScreenX: number;
+  tipScreenY: number;
+  attachScreenX: number;
+  attachScreenY: number;
+  boxLeft: number;
+  boxTop: number;
+  boxWidth: number;
+  boxHeight: number;
 }

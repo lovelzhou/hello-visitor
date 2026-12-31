@@ -1,70 +1,233 @@
 import { forwardRef, useState } from 'react';
-import { formatShortDate } from '../utils/tripStats';
-import type { Trip } from '../types/trip';
+import type { OrbDisplayMetrics, ThemeMode, Trip } from '../types/trip';
+import { formatChineseDate, formatShortDate } from '../utils/tripStats';
+import { EcoBadgeIcon } from './EcoBadgeIcon';
 
 interface MemoryOrbProps {
   trip: Trip;
+  theme: ThemeMode;
+  display: OrbDisplayMetrics;
   isSelected: boolean;
-  isCompact: boolean;
+  isActivating: boolean;
+  isReturningHighlight: boolean;
+  shouldSuppressClick: () => boolean;
   onSelect: (tripId: string) => void;
 }
 
 export const MemoryOrb = forwardRef<HTMLButtonElement, MemoryOrbProps>(
-  function MemoryOrb({ trip, isSelected, isCompact, onSelect }, ref) {
+  function MemoryOrb(
+    {
+      trip,
+      theme,
+      display,
+      isSelected,
+      isActivating,
+      isReturningHighlight,
+      shouldSuppressClick,
+      onSelect,
+    },
+    ref
+  ) {
     const [imgFailed, setImgFailed] = useState(false);
 
+    const badgeColor =
+      theme === 'night' ? trip.ecoBadge.accentDark : trip.ecoBadge.accentLight;
+
+    const handleClick = () => {
+      if (shouldSuppressClick()) {
+        return;
+      }
+      onSelect(trip.id);
+    };
+
+    const ariaLabel = `进入${trip.isDemo ? '示范' : ''}旅程：${trip.title}，${trip.location}，${formatChineseDate(trip.date)}，${trip.ecoBadge.label}`;
+
+    const activeStateClass =
+      isActivating || isReturningHighlight
+        ? 'border-[var(--tt-accent-primary)] shadow-[var(--tt-shadow-selected)] tt-orb-pulse'
+        : isSelected
+          ? 'border-[var(--tt-border-strong)] shadow-[var(--tt-shadow-selected)]'
+          : 'border-[var(--tt-border-subtle)] shadow-[var(--tt-shadow-soft)] hover:border-[var(--tt-border-strong)]';
+
+    if (display.mode === 'dense-seed') {
+      return (
+        <button
+          ref={ref}
+          type="button"
+          onClick={handleClick}
+          aria-label={ariaLabel}
+          title={`${trip.title} · ${formatShortDate(trip.date)}${trip.isDemo ? '（示范）' : ''}`}
+          data-trip-id={trip.id}
+          data-selected={isSelected ? 'true' : 'false'}
+          data-orb-mode="dense-seed"
+          style={{
+            width: `${display.width}px`,
+            height: `${display.height}px`,
+            willChange: 'transform',
+          }}
+          className={`group absolute left-0 top-0 z-10 flex flex-col items-center justify-center rounded-full border bg-[var(--tt-surface-1-glass)] hover:bg-[var(--tt-surface-1)] cursor-pointer transition-[border-color,box-shadow,background-color,filter] duration-150 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tt-focus-ring)] ${activeStateClass}`}
+        >
+          <span
+            aria-hidden="true"
+            className="absolute top-[3px] left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[var(--tt-accent-warm)] dark:bg-[var(--tt-accent-primary)]"
+          />
+          <div className="h-10 w-10 overflow-hidden rounded-full border border-[var(--tt-border-subtle)]">
+            {!imgFailed ? (
+              <img
+                src={trip.coverImage}
+                alt={trip.coverAlt}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-108"
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-center font-serif text-xs text-white"
+                style={{ backgroundColor: badgeColor }}
+              >
+                {trip.title.slice(0, 2)}
+              </div>
+            )}
+          </div>
+        </button>
+      );
+    }
+
+    if (display.mode === 'mobile-medallion') {
+      return (
+        <button
+          ref={ref}
+          type="button"
+          onClick={handleClick}
+          aria-label={ariaLabel}
+          data-trip-id={trip.id}
+          data-selected={isSelected ? 'true' : 'false'}
+          data-orb-mode="mobile-medallion"
+          style={{
+            width: `${display.width}px`,
+            height: `${display.height}px`,
+            willChange: 'transform',
+          }}
+          className={`group absolute left-0 top-0 z-10 flex flex-col items-center justify-start rounded-2xl border px-1.5 pb-1.5 pt-2.5 text-center bg-[var(--tt-surface-1-glass)] hover:bg-[var(--tt-surface-1)] cursor-pointer transition-[border-color,box-shadow,background-color,filter] duration-150 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tt-focus-ring)] ${activeStateClass}`}
+        >
+          <span
+            aria-hidden="true"
+            className="absolute top-[3px] left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[var(--tt-accent-warm)] dark:bg-[var(--tt-accent-primary)]"
+          />
+
+          <div className="relative h-10 w-10 shrink-0">
+            <div className="h-10 w-10 overflow-hidden rounded-full border border-[var(--tt-border-strong)] bg-[var(--tt-surface-2)]">
+              {!imgFailed ? (
+                <img
+                  src={trip.coverImage}
+                  alt={trip.coverAlt}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div
+                  className="flex h-full w-full items-center justify-center font-serif text-[11px] text-white"
+                  style={{ backgroundColor: badgeColor }}
+                >
+                  {trip.title.slice(0, 2)}
+                </div>
+              )}
+            </div>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--tt-surface-1)] text-white shadow-xs"
+              style={{ backgroundColor: badgeColor }}
+            >
+              <EcoBadgeIcon category={trip.ecoBadge.id} className="h-2.5 w-2.5" />
+            </span>
+          </div>
+
+          <span className="mt-1 flex items-center justify-center gap-1 max-w-full font-serif text-[12px] font-semibold leading-tight text-[var(--tt-text-primary)]">
+            <span className="truncate">{trip.title}</span>
+            {trip.isDemo && (
+              <span className="font-sans text-[9px] font-normal text-[var(--tt-text-muted)] shrink-0">
+                示范
+              </span>
+            )}
+          </span>
+
+          <span className="mt-0.5 font-mono text-[10px] leading-tight text-[var(--tt-text-secondary)] tabular-nums whitespace-nowrap">
+            {formatShortDate(trip.date)}
+          </span>
+        </button>
+      );
+    }
+
+    // Desktop / tablet horizontal frosted-glass lantern capsule (DESIGN.md §5)
     return (
       <button
         ref={ref}
         type="button"
-        onClick={() => onSelect(trip.id)}
-        aria-label={`进入${trip.isDemo ? '示范' : ''}旅程：${trip.title}，${trip.location}，${formatShortDate(trip.date)}，${trip.ecoBadge.label}`}
+        onClick={handleClick}
+        aria-label={ariaLabel}
         data-trip-id={trip.id}
         data-selected={isSelected ? 'true' : 'false'}
-        style={{ willChange: 'transform' }}
-        className={`group absolute left-0 top-0 z-10 flex flex-col items-center rounded-[26px] border px-3 pb-3 pt-2 text-center backdrop-blur-xs transition-[background-color,border-color,box-shadow] duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#2F6B4F] dark:focus-visible:outline-[#E6B85C] ${
-          isCompact ? 'w-[144px]' : 'w-[168px]'
-        } ${
-          isSelected
-            ? 'border-[#2F6B4F]/70 bg-[#FFFDF8]/95 shadow-[0_12px_30px_rgba(32,58,42,0.16)] dark:border-[#E6B85C]/80 dark:bg-[#122432]/92 dark:shadow-[0_0_28px_rgba(230,184,92,0.28)]'
-            : 'border-[#DDD6C3]/90 bg-[#FFFDF8]/88 shadow-[0_8px_24px_rgba(34,42,35,0.09)] hover:border-[#2F6B4F]/60 hover:bg-[#FFFDF8] dark:border-[#345061]/85 dark:bg-[#0E1E2B]/88 dark:shadow-[0_8px_28px_rgba(0,0,0,0.42),0_0_18px_rgba(224,179,84,0.12)] dark:hover:border-[#E6B85C]/65 dark:hover:bg-[#142838]/95'
-        }`}
+        data-orb-mode="desktop-capsule"
+        style={{
+          width: `${display.width}px`,
+          height: `${display.height}px`,
+          willChange: 'transform',
+        }}
+        className={`group absolute left-0 top-0 z-10 flex items-center gap-2.5 rounded-2xl border px-3 pb-2.5 pt-3 text-left bg-[var(--tt-surface-1-glass)] hover:bg-[var(--tt-surface-1)] cursor-pointer transition-[border-color,box-shadow,background-color,filter] duration-150 active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tt-focus-ring)] ${activeStateClass}`}
       >
         <span
           aria-hidden="true"
-          className="mb-1.5 h-2 w-2 rounded-full border border-[#B98D46]/80 bg-[#F3DFB0] dark:border-[#F0CB78] dark:bg-[#E8C06B]"
+          className="absolute top-[3px] left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[var(--tt-accent-warm)] dark:bg-[var(--tt-accent-primary)]"
         />
 
-        <div className="relative h-12 w-12 overflow-hidden rounded-full border-2 border-[#E4DAC2] bg-[#E8E5DA] shadow-xs dark:border-[#D9A74A]/45 dark:bg-[#172A38] shrink-0">
-          {!imgFailed ? (
-            <img
-              src={trip.coverImage}
-              alt={trip.coverAlt}
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-          ) : (
-            <div
-              className="flex h-full w-full items-center justify-center text-xs font-serif text-[#FAF8F1]"
-              style={{ backgroundColor: trip.ecoBadge.accentHex }}
-            >
-              {trip.title.slice(0, 2)}
-            </div>
-          )}
+        <div className="relative h-11 w-11 shrink-0">
+          <div className="h-11 w-11 overflow-hidden rounded-full border border-[var(--tt-border-strong)] bg-[var(--tt-surface-2)]">
+            {!imgFailed ? (
+              <img
+                src={trip.coverImage}
+                alt={trip.coverAlt}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-106"
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-center font-serif text-xs text-white"
+                style={{ backgroundColor: badgeColor }}
+              >
+                {trip.title.slice(0, 2)}
+              </div>
+            )}
+          </div>
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-0.5 -right-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-[var(--tt-surface-1)] text-white shadow-xs"
+            style={{ backgroundColor: badgeColor }}
+          >
+            <EcoBadgeIcon category={trip.ecoBadge.id} className="h-2.5 w-2.5" />
+          </span>
         </div>
 
-        <span className="mt-2 font-serif text-sm font-semibold leading-snug text-[#1D241E] dark:text-[#F4F6F2] truncate max-w-full">
-          {trip.title}
-        </span>
-
-        <span className="mt-0.5 text-[11px] leading-tight text-[#596159] dark:text-[#A9BCC6] truncate max-w-full">
-          {trip.ecoBadge.label}
-          <span aria-hidden="true" className="mx-1">
-            ·
-          </span>
-          <span className="font-mono tabular-nums">{formatShortDate(trip.date)}</span>
-        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-1">
+            <span className="font-serif text-[14px] font-semibold leading-snug text-[var(--tt-text-primary)] truncate">
+              {trip.title}
+            </span>
+            {trip.isDemo && (
+              <span className="text-[10px] font-medium text-[var(--tt-text-muted)] shrink-0">
+                示范
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] leading-tight text-[var(--tt-text-secondary)]">
+            <span className="shrink-0">{trip.ecoBadge.label}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums whitespace-nowrap">
+              {formatShortDate(trip.date)}
+            </span>
+          </div>
+        </div>
       </button>
     );
   }

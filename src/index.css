@@ -1,21 +1,237 @@
 @import "tailwindcss";
-@custom-variant dark (&:is(.dark, .dark *));
+@custom-variant dark (&:is(.dark, .dark *, [data-theme="night"], [data-theme="night"] *));
 
 @theme {
-  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "Kaiti SC", Georgia, serif;
-  --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --font-sans: "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+:root,
+[data-theme="morning"] {
+  color-scheme: light;
+  --tt-bg-canvas-top: #FBF9F4;
+  --tt-bg-canvas-mid: #F2EFE6;
+  --tt-bg-canvas-bottom: #E6EDE5;
+  --tt-bg-workbench: #FAF7F0;
+  --tt-surface-1: #FFFFFF;
+  --tt-surface-1-glass: rgba(255, 253, 248, 0.86);
+  --tt-surface-2: #F1EDE3;
+  --tt-text-primary: #1F2D28;
+  --tt-text-secondary: #55665F;
+  --tt-text-muted: #61716A;
+  --tt-accent-primary: #2F5D50;
+  --tt-accent-hover: #244A3F;
+  --tt-accent-ink: #FAF7F0;
+  --tt-accent-warm: #C88A3B;
+  --tt-border-subtle: rgba(31, 45, 40, 0.12);
+  --tt-border-strong: rgba(47, 93, 80, 0.34);
+  --tt-status-ok: #2F7A5B;
+  --tt-status-warn: #8E5C1B;
+  --tt-status-err: #B84A3E;
+  --tt-glass-l1: rgba(255, 253, 248, 0.78);
+  --tt-glass-l2: rgba(255, 254, 250, 0.88);
+  --tt-glass-l3: rgba(252, 250, 245, 0.94);
+  --tt-shadow-soft: 0 10px 28px rgba(31, 45, 40, 0.09);
+  --tt-shadow-selected: 0 12px 32px rgba(47, 93, 80, 0.18);
+  --tt-focus-ring: #2F5D50;
+
+  /* Unified motion timings */
+  --tt-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --tt-dur-press: 110ms;
+  --tt-dur-node: 260ms;
+  --tt-dur-theme: 380ms;
+  --tt-dur-stage: 460ms;
+}
+
+[data-theme="night"],
+.dark {
+  color-scheme: dark;
+  --tt-bg-canvas-top: #0B131E;
+  --tt-bg-canvas-mid: #132030;
+  --tt-bg-canvas-bottom: #1B2D3A;
+  --tt-bg-workbench: #0D1622;
+  --tt-surface-1: #152231;
+  --tt-surface-1-glass: rgba(21, 34, 49, 0.84);
+  --tt-surface-2: #1C2D40;
+  --tt-text-primary: #EFECE4;
+  --tt-text-secondary: #9BAAB6;
+  --tt-text-muted: #8496A4;
+  --tt-accent-primary: #E8C170;
+  --tt-accent-hover: #F2CF85;
+  --tt-accent-ink: #0B131E;
+  --tt-accent-warm: #62B6A5;
+  --tt-border-subtle: rgba(239, 236, 228, 0.13);
+  --tt-border-strong: rgba(232, 193, 112, 0.42);
+  --tt-status-ok: #58B892;
+  --tt-status-warn: #E5A94C;
+  --tt-status-err: #E07368;
+  --tt-glass-l1: rgba(17, 28, 40, 0.78);
+  --tt-glass-l2: rgba(22, 36, 52, 0.86);
+  --tt-glass-l3: rgba(15, 24, 36, 0.94);
+  --tt-shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.38);
+  --tt-shadow-selected: 0 0 28px rgba(232, 193, 112, 0.28), 0 10px 28px rgba(0, 0, 0, 0.42);
+  --tt-focus-ring: #E8C170;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
+    background-color: var(--tt-bg-workbench);
+    color: var(--tt-text-primary);
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
+  ::selection {
+    background-color: color-mix(in srgb, var(--tt-accent-primary) 24%, transparent);
+    color: var(--tt-text-primary);
+  }
+}
+
+/* Unified tactile control feedback (80-150ms) */
+.tt-interactive {
+  transition:
+    transform var(--tt-dur-press) var(--tt-ease-standard),
+    background-color 150ms var(--tt-ease-standard),
+    border-color 150ms var(--tt-ease-standard),
+    box-shadow 160ms var(--tt-ease-standard),
+    color 150ms var(--tt-ease-standard),
+    opacity 150ms var(--tt-ease-standard);
+}
+
+.tt-interactive:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.tt-interactive:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.tt-interactive:focus-visible {
+  outline: 2px solid var(--tt-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Glass surfaces with safe opaque fallback */
+.tt-glass-l1 {
+  background-color: var(--tt-surface-1);
+}
+
+.tt-glass-l2 {
+  background-color: var(--tt-surface-1);
+}
+
+.tt-glass-l3 {
+  background-color: var(--tt-surface-1);
+}
+
+@supports (backdrop-filter: blur(8px)) {
+  .tt-glass-l1 {
+    background-color: var(--tt-glass-l1);
+    backdrop-filter: blur(8px);
+  }
+
+  .tt-glass-l2 {
+    background-color: var(--tt-glass-l2);
+    backdrop-filter: blur(8px);
+  }
+
+  .tt-glass-l3 {
+    background-color: var(--tt-glass-l3);
+    backdrop-filter: blur(10px);
+  }
+}
+
+/* Unified view & content entrance animations */
+@keyframes tt-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tt-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tt-crossfade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tt-orb-highlight {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tt-accent-primary) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--tt-accent-primary) 16%, transparent);
+  }
+  100% {
+    box-shadow: var(--tt-shadow-selected);
+  }
+}
+
+.tt-animate-rise {
+  animation: tt-fade-rise var(--tt-dur-stage) var(--tt-ease-standard) both;
+}
+
+.tt-animate-slide-left {
+  animation: tt-slide-in-left 400ms var(--tt-ease-standard) both;
+}
+
+.tt-animate-crossfade {
+  animation: tt-crossfade var(--tt-dur-node) var(--tt-ease-standard) both;
+}
+
+.tt-orb-pulse {
+  animation: tt-orb-highlight 900ms var(--tt-ease-standard) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  [data-theme="morning"],
+  [data-theme="night"] {
+    --tt-dur-press: 80ms;
+    --tt-dur-node: 100ms;
+    --tt-dur-theme: 100ms;
+    --tt-dur-stage: 100ms;
+  }
+
+  .tt-interactive:hover:not(:disabled),
+  .tt-interactive:active:not(:disabled) {
+    transform: none;
+  }
+
+  .tt-animate-rise,
+  .tt-animate-slide-left,
+  .tt-animate-crossfade,
+  .tt-orb-pulse {
+    animation-duration: 100ms !important;
+    animation-name: tt-reduced-fade !important;
+  }
+
+  @keyframes tt-reduced-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 }
