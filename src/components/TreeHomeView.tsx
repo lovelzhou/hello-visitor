@@ -1,5 +1,5 @@
-import { Compass, Plus, Sparkles } from 'lucide-react';
-import type { GrowthStats, ThemeMode, Trip } from '../types/trip';
+import { Compass, Database, Plus, Sparkles } from 'lucide-react';
+import type { GrowthStats, ThemeMode, TreeCamera, Trip } from '../types/trip';
 import { LivingTreeStage } from './LivingTreeStage';
 
 interface TreeHomeViewProps {
@@ -7,10 +7,17 @@ interface TreeHomeViewProps {
   selectedTripId: string;
   activatingTripId: string | null;
   returningHighlightId: string | null;
+  returningFocusId: string | null;
+  savedCamera: TreeCamera | null;
   isReceding: boolean;
+  isFixtureMode: boolean;
+  storageNotice: string;
   theme: ThemeMode;
   greeting: string;
   stats: GrowthStats;
+  onCameraCommit: (camera: TreeCamera) => void;
+  onClearSavedCamera: () => void;
+  onReturnFocusHandled: () => void;
   onSelectTrip: (tripId: string) => void;
   onExpandTimeline: () => void;
   onOpenNewTrip: () => void;
@@ -21,14 +28,27 @@ export function TreeHomeView({
   selectedTripId,
   activatingTripId,
   returningHighlightId,
+  returningFocusId,
+  savedCamera,
   isReceding,
+  isFixtureMode,
+  storageNotice,
   theme,
   greeting,
   stats,
+  onCameraCommit,
+  onClearSavedCamera,
+  onReturnFocusHandled,
   onSelectTrip,
   onExpandTimeline,
   onOpenNewTrip,
 }: TreeHomeViewProps) {
+  const eyebrowText = isFixtureMode
+    ? '测试样本预览 · 仅内存运行，不写入本地数据库'
+    : stats.userCount > 0
+      ? `成长树旅行日志 · 已存 ${stats.userCount} 段本地旅程`
+      : '成长树旅行日志 · 本地 IndexedDB 存储';
+
   return (
     <main
       id="main-content"
@@ -42,7 +62,12 @@ export function TreeHomeView({
         selectedTripId={selectedTripId}
         activatingTripId={activatingTripId}
         returningHighlightId={returningHighlightId}
+        returningFocusId={returningFocusId}
+        savedCamera={savedCamera}
         theme={theme}
+        onCameraCommit={onCameraCommit}
+        onClearSavedCamera={onClearSavedCamera}
+        onReturnFocusHandled={onReturnFocusHandled}
         onSelectTrip={onSelectTrip}
       />
 
@@ -52,7 +77,7 @@ export function TreeHomeView({
       >
         <div className="tt-glass-l1 tt-animate-rise rounded-2xl border border-[var(--tt-border-subtle)] p-5 shadow-[var(--tt-shadow-soft)] lg:pointer-events-auto sm:p-6">
           <p className="text-xs font-medium tracking-wide text-[var(--tt-accent-primary)]">
-            成长树旅行日志 · 示范旅程预览
+            {eyebrowText}
           </p>
 
           <h1 className="mt-2 font-serif text-[clamp(1.75rem,2.6vw,2.35rem)] font-semibold leading-[1.18] tracking-tight text-[var(--tt-text-primary)] [text-wrap:balance]">
@@ -104,7 +129,10 @@ export function TreeHomeView({
                 <dt className="text-[11px] text-[var(--tt-text-muted)]">
                   收录旅程
                 </dt>
-                <dd className="mt-1 font-mono text-xl font-semibold text-[var(--tt-text-primary)] tabular-nums">
+                <dd
+                  data-testid="stat-trip-count"
+                  className="mt-1 font-mono text-xl font-semibold text-[var(--tt-text-primary)] tabular-nums"
+                >
                   {stats.tripCount}
                 </dd>
               </div>
@@ -130,6 +158,7 @@ export function TreeHomeView({
           <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
             <button
               type="button"
+              data-testid="new-trip-btn"
               onClick={onOpenNewTrip}
               className="tt-interactive inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--tt-accent-primary)] px-4 py-2.5 text-sm font-medium text-[var(--tt-accent-ink)] hover:bg-[var(--tt-accent-hover)] cursor-pointer whitespace-nowrap"
             >
@@ -154,9 +183,17 @@ export function TreeHomeView({
             />
             <span>
               {trips.length > 0
-                ? `拖拽空白处平移、滚轮或右下角缩放画布；点击枝梢记忆灯球进入详情（当前 ${stats.demoCount} 段示范旅程）。`
-                : '当前暂无旅程记录，可拖动观察幼苗画布，或点击「浇灌新旅程」查看 M2 本地上传规划。'}
+                ? `拖拽空白处平移、滚轮或右下角缩放画布；点击枝梢记忆灯球进入详情（共 ${stats.tripCount} 段旅程${stats.demoCount > 0 ? `，含 ${stats.demoCount} 段示范` : ''}）。`
+                : '当前暂无旅程记录（已清空的示范旅程不会自动补回），点击「浇灌新旅程」种下第一段真实记忆。'}
             </span>
+          </p>
+
+          <p
+            data-testid="home-storage-boundary"
+            className="mt-2.5 flex items-start gap-1.5 border-t border-[var(--tt-border-subtle)] pt-2.5 text-[10px] leading-relaxed text-[var(--tt-text-muted)]"
+          >
+            <Database className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{storageNotice}</span>
           </p>
         </div>
       </section>

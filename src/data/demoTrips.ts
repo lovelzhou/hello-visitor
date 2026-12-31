@@ -11,7 +11,7 @@ import {
 
 export { ECO_BADGES };
 
-const COVER_MAP = {
+export const DEMO_COVER_MAP = {
   changbai: changbaiSnowImg,
   quanzhou: quanzhouLanternsImg,
   sichuan: sichuanAutumnImg,
@@ -20,7 +20,7 @@ const COVER_MAP = {
 
 export const DEMO_TRIPS: Trip[] = DEMO_TRIP_SEEDS.map(({ coverKey, ...rest }) => ({
   ...rest,
-  coverImage: COVER_MAP[coverKey],
+  coverImage: DEMO_COVER_MAP[coverKey],
 }));
 
 export function buildDemoTripSet(count: number): Trip[] {

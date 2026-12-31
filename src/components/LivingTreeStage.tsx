@@ -3,6 +3,8 @@ import { Maximize2, Minus, Plus } from 'lucide-react';
 import { THEME_DEFINITIONS } from '../theme/tokens';
 import type {
   OrbDisplayMetrics,
+  RenderedClusterNode,
+  RenderedTreeNode,
   ThemeMode,
   TreeCamera,
   TreeWorld,
@@ -14,13 +16,15 @@ import {
   CAMERA_MAX_SCALE,
   CAMERA_MIN_SCALE,
   clampCamera,
+  computeClusterZoomCamera,
+  computeRenderedTreeNodes,
   DRAG_CLICK_THRESHOLD_PX,
   fitCameraToTree,
   generateTreeWorld,
   getOrbDisplayMetrics,
-  projectAnchorToScreen,
   zoomCameraAtPoint,
 } from '../utils/treeWorld';
+import { ClusterOrb, ClusterPopover } from './ClusterOrb';
 import { MemoryOrb } from './MemoryOrb';
 
 interface AmbientParticle {
@@ -42,12 +46,27 @@ interface StarPoint {
   phase: number;
 }
 
+interface TreeBodyCache {
+  canvas: HTMLCanvasElement;
+  worldX: number;
+  worldY: number;
+  worldW: number;
+  worldH: number;
+  worldRef: TreeWorld | null;
+  theme: ThemeMode | null;
+}
+
 interface LivingTreeStageProps {
   trips: Trip[];
   selectedTripId: string;
   activatingTripId: string | null;
   returningHighlightId: string | null;
+  returningFocusId: string | null;
+  savedCamera: TreeCamera | null;
   theme: ThemeMode;
+  onCameraCommit: (camera: TreeCamera) => void;
+  onClearSavedCamera: () => void;
+  onReturnFocusHandled: () => void;
   onSelectTrip: (tripId: string) => void;
 }
 
@@ -127,10 +146,6 @@ function drawMountainRidge(
   ctx.fill();
 }
 
-/**
- * Renders L0 Sky + Sun/Moon glow + L1 Far Mountains + L2 Mid Hills + Valley Mist into a cached offscreen canvas.
- * Re-rendered only when viewport size or theme changes.
- */
 function renderLayeredLandscapeCache(
   cache: HTMLCanvasElement,
   width: number,
@@ -171,7 +186,6 @@ function renderLayeredLandscapeCache(
   ctx.fillStyle = haloGrad;
   ctx.fillRect(0, 0, fullW, height);
 
-  // Delicate true-crescent moon in Night theme (no dark circle punch-out)
   if (isNight) {
     ctx.save();
     ctx.translate(celX, celY);
@@ -179,13 +193,18 @@ function renderLayeredLandscapeCache(
     ctx.fillStyle = 'rgba(246, 241, 224, 0.86)';
     ctx.beginPath();
     ctx.arc(0, 0, 13, 0.35 * Math.PI, 1.65 * Math.PI, false);
-    ctx.quadraticCurveTo(-5, 0, 13 * Math.cos(0.35 * Math.PI), 13 * Math.sin(0.35 * Math.PI));
+    ctx.quadraticCurveTo(
+      -5,
+      0,
+      13 * Math.cos(0.35 * Math.PI),
+      13 * Math.sin(0.35 * Math.PI)
+    );
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
-  // L1: Distant Mountain Silhouettes (Eastern Watercolor Wash)
+  // L1: Distant Mountain Silhouettes
   drawMountainRidge(
     ctx,
     fullW,
@@ -203,7 +222,7 @@ function renderLayeredLandscapeCache(
     palette.farMountain
   );
 
-  // Horizon Valley Mist Veil separating Far & Mid planes
+  // Horizon Valley Mist Veil
   const mistGrad = ctx.createLinearGradient(0, height * 0.56, 0, height * 0.82);
   mistGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
   mistGrad.addColorStop(0.45, palette.valleyMist);
@@ -250,20 +269,6 @@ function renderLayeredLandscapeCache(
   ctx.restore();
 }
 
-interface TreeBodyCache {
-  canvas: HTMLCanvasElement;
-  worldX: number;
-  worldY: number;
-  worldW: number;
-  worldH: number;
-  worldRef: TreeWorld | null;
-  theme: ThemeMode | null;
-}
-
-/**
- * Renders the static tapered trunk and multi-level branches once into an offscreen world-space cache.
- * Re-rendered only when `world` or `theme` changes so panning/zooming 4..50 nodes is 1 drawImage call.
- */
 function renderTreeBranchesCache(
   cache: TreeBodyCache,
   world: TreeWorld,
@@ -292,6 +297,36 @@ function renderTreeBranchesCache(
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, -worldX * scale, -worldY * scale);
   ctx.clearRect(worldX, worldY, worldW, worldH);
+
+  // Subtle F09 time-band growth-ring guides & muted year labels along left side of tree world
+  if (world.timeBands.length > 0) {
+    const labelX = world.bounds.minX + 18;
+    const guideRight = world.bounds.maxX - 28;
+    ctx.save();
+    ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'middle';
+    for (const band of world.timeBands) {
+      const y = band.worldYCenter;
+      ctx.strokeStyle =
+        themeMode === 'night'
+          ? 'rgba(232, 193, 112, 0.10)'
+          : 'rgba(47, 93, 80, 0.10)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(labelX + 54, y);
+      ctx.lineTo(guideRight, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle =
+        themeMode === 'night'
+          ? 'rgba(232, 193, 112, 0.52)'
+          : 'rgba(47, 93, 80, 0.54)';
+      ctx.fillText(band.label, labelX, y);
+    }
+    ctx.restore();
+  }
 
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -336,9 +371,6 @@ function renderTreeBranchesCache(
   ctx.restore();
 }
 
-/**
- * Draws the seamless organic rolling meadow hillside, ground shadow, and grass tufts under the camera transform.
- */
 function drawWorldMeadow(
   ctx: CanvasRenderingContext2D,
   world: TreeWorld,
@@ -347,7 +379,6 @@ function drawWorldMeadow(
   const palette = THEME_DEFINITIONS[themeMode].canvas;
   const spanX = Math.max(2400, world.canopyRadius * 5.2);
 
-  // L3a: Broad organic watercolor meadow hillside extending seamlessly beyond pan/zoom bounds
   const meadowGrad = ctx.createLinearGradient(0, -32, 0, 320);
   meadowGrad.addColorStop(0, palette.meadowTop);
   meadowGrad.addColorStop(0.55, palette.meadowBottom);
@@ -362,7 +393,6 @@ function drawWorldMeadow(
   ctx.closePath();
   ctx.fill();
 
-  // Subtle sunlit / moonlit ridge highlight along the grassy crest
   ctx.strokeStyle =
     themeMode === 'night'
       ? 'rgba(130, 176, 174, 0.14)'
@@ -374,7 +404,6 @@ function drawWorldMeadow(
   ctx.bezierCurveTo(140, -16, 300, -14, spanX * 0.55, 44);
   ctx.stroke();
 
-  // L3b: Natural dappled tree ground shadow
   const shadowRadiusX = Math.max(175, world.canopyRadius * 0.62);
   const shadowGrad = ctx.createRadialGradient(0, 6, 12, 0, 6, shadowRadiusX);
   shadowGrad.addColorStop(0, palette.groundShadow);
@@ -385,7 +414,6 @@ function drawWorldMeadow(
   ctx.ellipse(0, 8, shadowRadiusX, 26, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle watercolor grass tufts near the trunk base & gentle hillside
   ctx.strokeStyle = palette.grassBlade;
   ctx.lineWidth = 1.5;
   ctx.lineCap = 'round';
@@ -405,56 +433,92 @@ function drawWorldMeadow(
   ctx.stroke();
 }
 
+function getNodesSignature(nodes: RenderedTreeNode[]): string {
+  return nodes.map((n) => `${n.kind}:${n.id}`).join('|');
+}
+
 export function LivingTreeStage({
   trips,
   selectedTripId,
   activatingTripId,
   returningHighlightId,
+  returningFocusId,
+  savedCamera,
   theme,
+  onCameraCommit,
+  onClearSavedCamera,
+  onReturnFocusHandled,
   onSelectTrip,
 }: LivingTreeStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const landscapeCacheRef = useRef<HTMLCanvasElement | null>(null);
   const treeCacheRef = useRef<TreeBodyCache | null>(null);
-  const orbRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Stable ID -> DOM element mapping (never relies on array indices!)
+  const nodeDomRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const particlesRef = useRef<AmbientParticle[]>([]);
   const starsRef = useRef<StarPoint[]>(createStars(34));
 
   const themeRef = useRef<ThemeMode>(theme);
+  themeRef.current = theme;
+
+  const onCameraCommitRef = useRef(onCameraCommit);
+  onCameraCommitRef.current = onCameraCommit;
+
   const reducedMotionRef = useRef<boolean>(false);
   const finePointerRef = useRef<boolean>(true);
   const parallaxTargetRef = useRef({ x: 0, y: 0 });
   const parallaxCurrentRef = useRef({ x: 0, y: 0 });
 
-  // World & Camera refs for 0-setState smooth 60fps interaction
   const world = useMemo(() => generateTreeWorld(trips), [trips]);
   const worldRef = useRef<TreeWorld>(world);
   worldRef.current = world;
 
+  const tripById = useMemo(() => {
+    const map = new Map<string, Trip>();
+    for (const trip of trips) {
+      map.set(trip.id, trip);
+    }
+    return map;
+  }, [trips]);
+
   const viewportRef = useRef<ViewportMetrics>(computeViewportMetrics(1200, 820));
-  const cameraRef = useRef<TreeCamera>(fitCameraToTree(world, viewportRef.current));
+  const initialCamera = savedCamera
+    ? clampCamera(savedCamera, world)
+    : fitCameraToTree(world, viewportRef.current);
+  const cameraRef = useRef<TreeCamera>(initialCamera);
   const cameraTargetRef = useRef<TreeCamera | null>(null);
+  const hasRestoredCameraRef = useRef<boolean>(savedCamera !== null);
   const needsDrawRef = useRef<boolean>(true);
 
-  // Drag & Pinch tracking for strict drag-vs-click discrimination
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const dragOriginRef = useRef<{ x: number; y: number; camX: number; camY: number } | null>(null);
   const pinchStateRef = useRef<{ dist: number; scale: number; midX: number; midY: number } | null>(null);
   const didDragRef = useRef<boolean>(false);
   const suppressClickUntilRef = useRef<number>(0);
+  const wheelCommitTimerRef = useRef<number | null>(null);
 
   const [viewportMetrics, setViewportMetrics] = useState<ViewportMetrics>(
     viewportRef.current
   );
-  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [zoomPercent, setZoomPercent] = useState<number>(() =>
+    Math.round(initialCamera.scale * 100)
+  );
   const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [orbModeKey, setOrbModeKey] = useState<OrbDisplayMetrics['mode']>('desktop-capsule');
-  const orbModeKeyRef = useRef<OrbDisplayMetrics['mode']>('desktop-capsule');
+  const [renderedNodes, setRenderedNodes] = useState<RenderedTreeNode[]>(() =>
+    computeRenderedTreeNodes(
+      world,
+      0,
+      initialCamera,
+      viewportRef.current,
+      { x: 0, y: 0 },
+      true
+    )
+  );
+  const renderedSigRef = useRef<string>(getNodesSignature(renderedNodes));
+  const [activeCluster, setActiveCluster] = useState<RenderedClusterNode | null>(null);
 
-  themeRef.current = theme;
-
-  const currentOrbDisplay = useMemo(
+  const currentOrbDisplay = useMemo<OrbDisplayMetrics>(
     () =>
       getOrbDisplayMetrics(
         viewportMetrics.tier,
@@ -463,35 +527,48 @@ export function LivingTreeStage({
       ),
     [viewportMetrics.tier, trips.length, zoomPercent]
   );
-  const orbDisplayRef = useRef<OrbDisplayMetrics>(currentOrbDisplay);
-  orbDisplayRef.current = currentOrbDisplay;
 
   const shouldSuppressClick = useCallback(
     () => performance.now() < suppressClickUntilRef.current,
     []
   );
 
-  const syncZoomIndicator = useCallback((scale: number, tier: ViewportMetrics['tier']) => {
-    const pct = Math.round(scale * 100);
-    setZoomPercent((prev) => (prev === pct ? prev : pct));
-    const nextMode = getOrbDisplayMetrics(tier, worldRef.current.anchors.length, scale).mode;
-    if (orbModeKeyRef.current !== nextMode) {
-      orbModeKeyRef.current = nextMode;
-      setOrbModeKey(nextMode);
-    }
-  }, []);
+  const syncRenderedTopology = useCallback(
+    (nodes: RenderedTreeNode[], scale: number) => {
+      const pct = Math.round(scale * 100);
+      setZoomPercent((prev) => (prev === pct ? prev : pct));
+      const sig = getNodesSignature(nodes);
+      if (renderedSigRef.current !== sig) {
+        renderedSigRef.current = sig;
+        setRenderedNodes(nodes);
+      }
+    },
+    []
+  );
 
   const handleResetCamera = useCallback(() => {
+    setActiveCluster(null);
+    onClearSavedCamera();
     const target = fitCameraToTree(worldRef.current, viewportRef.current);
     if (reducedMotionRef.current) {
       cameraRef.current = target;
       cameraTargetRef.current = null;
-      syncZoomIndicator(target.scale, viewportRef.current.tier);
+      onCameraCommitRef.current({ ...target });
+      const nodes = computeRenderedTreeNodes(
+        worldRef.current,
+        0,
+        target,
+        viewportRef.current,
+        { x: 0, y: 0 },
+        true
+      );
+      syncRenderedTopology(nodes, target.scale);
     } else {
       cameraTargetRef.current = target;
+      onCameraCommitRef.current({ ...target });
     }
     needsDrawRef.current = true;
-  }, [syncZoomIndicator]);
+  }, [onClearSavedCamera, syncRenderedTopology]);
 
   const handleZoomByFactor = useCallback(
     (factor: number) => {
@@ -506,28 +583,104 @@ export function LivingTreeStage({
         worldRef.current,
         parallaxCurrentRef.current
       );
+      onCameraCommitRef.current({ ...next });
       if (reducedMotionRef.current) {
         cameraRef.current = next;
         cameraTargetRef.current = null;
-        syncZoomIndicator(next.scale, vp.tier);
+        const nodes = computeRenderedTreeNodes(
+          worldRef.current,
+          0,
+          next,
+          vp,
+          { x: 0, y: 0 },
+          true
+        );
+        syncRenderedTopology(nodes, next.scale);
       } else {
         cameraTargetRef.current = next;
       }
       needsDrawRef.current = true;
     },
-    [syncZoomIndicator]
+    [syncRenderedTopology]
   );
 
-  // Re-fit camera smoothly when trip list changes (e.g. 0/4/8/20/50 scalability)
-  useEffect(() => {
-    const fitted = fitCameraToTree(world, viewportRef.current);
-    cameraRef.current = fitted;
-    cameraTargetRef.current = null;
-    syncZoomIndicator(fitted.scale, viewportRef.current.tier);
-    needsDrawRef.current = true;
-  }, [world, syncZoomIndicator]);
+  const handleZoomIntoCluster = useCallback(
+    (cluster: RenderedClusterNode) => {
+      const vp = viewportRef.current;
+      const next = computeClusterZoomCamera(
+        cluster,
+        vp,
+        worldRef.current,
+        cameraRef.current.scale
+      );
+      onCameraCommitRef.current({ ...next });
+      if (reducedMotionRef.current) {
+        cameraRef.current = next;
+        cameraTargetRef.current = null;
+        const nodes = computeRenderedTreeNodes(
+          worldRef.current,
+          0,
+          next,
+          vp,
+          { x: 0, y: 0 },
+          true
+        );
+        syncRenderedTopology(nodes, next.scale);
+      } else {
+        cameraTargetRef.current = next;
+      }
+      needsDrawRef.current = true;
+    },
+    [syncRenderedTopology]
+  );
 
-  // Refresh landscape cache cleanly on theme change without resetting tree or camera
+  // When trip dataset changes (e.g. CRUD add/delete or demoCount), refresh world & fit if no saved camera
+  const prevTripSignatureRef = useRef<string>(
+    trips.map((t) => `${t.id}:${t.date}`).join(',')
+  );
+  useEffect(() => {
+    const nextSig = trips.map((t) => `${t.id}:${t.date}`).join(',');
+    if (prevTripSignatureRef.current !== nextSig) {
+      prevTripSignatureRef.current = nextSig;
+      setActiveCluster(null);
+      const nextCam = fitCameraToTree(world, viewportRef.current);
+      cameraRef.current = nextCam;
+      cameraTargetRef.current = null;
+      const nodes = computeRenderedTreeNodes(
+        world,
+        0,
+        nextCam,
+        viewportRef.current,
+        { x: 0, y: 0 },
+        reducedMotionRef.current
+      );
+      syncRenderedTopology(nodes, nextCam.scale);
+      needsDrawRef.current = true;
+    }
+  }, [trips, world, syncRenderedTopology]);
+
+  // Restore keyboard focus cleanly to the returned orb (or its cluster) when returning from Workbench
+  useEffect(() => {
+    if (!returningFocusId) {
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      let targetBtn = nodeDomRefs.current.get(returningFocusId);
+      if (!targetBtn) {
+        const containingCluster = renderedNodes.find(
+          (n) => n.kind === 'cluster' && n.tripIds.includes(returningFocusId)
+        );
+        if (containingCluster) {
+          targetBtn = nodeDomRefs.current.get(containingCluster.id);
+        }
+      }
+      targetBtn?.focus({ preventScroll: true });
+      onReturnFocusHandled();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [returningFocusId, renderedNodes, onReturnFocusHandled]);
+
+  // Refresh landscape cache on theme change without resetting camera or selection
   useEffect(() => {
     const cache = landscapeCacheRef.current;
     const vp = viewportRef.current;
@@ -571,7 +724,7 @@ export function LivingTreeStage({
     let elapsedSec = 0;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const updateSize = (w: number, h: number) => {
+    const updateSize = (w: number, h: number, isFirstMeasure: boolean) => {
       const safeW = Math.max(320, Math.round(w));
       const safeH = Math.max(360, Math.round(h));
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -581,6 +734,7 @@ export function LivingTreeStage({
       canvas.style.width = `${safeW}px`;
       canvas.style.height = `${safeH}px`;
 
+      const prevVp = viewportRef.current;
       const nextVp = computeViewportMetrics(safeW, safeH);
       viewportRef.current = nextVp;
       setViewportMetrics((prev) =>
@@ -589,10 +743,30 @@ export function LivingTreeStage({
           : nextVp
       );
 
-      const fitted = fitCameraToTree(worldRef.current, nextVp);
-      cameraRef.current = fitted;
-      cameraTargetRef.current = null;
-      syncZoomIndicator(fitted.scale, nextVp.tier);
+      // Preserve restored camera on initial mount after returning from Workbench!
+      if (isFirstMeasure && hasRestoredCameraRef.current) {
+        cameraRef.current = clampCamera(cameraRef.current, worldRef.current);
+      } else if (
+        !isFirstMeasure &&
+        prevVp.width === nextVp.width &&
+        prevVp.height === nextVp.height
+      ) {
+        cameraRef.current = clampCamera(cameraRef.current, worldRef.current);
+      } else {
+        const fitted = fitCameraToTree(worldRef.current, nextVp);
+        cameraRef.current = fitted;
+        cameraTargetRef.current = null;
+      }
+
+      const nodes = computeRenderedTreeNodes(
+        worldRef.current,
+        elapsedSec,
+        cameraRef.current,
+        nextVp,
+        parallaxCurrentRef.current,
+        reducedMotionRef.current
+      );
+      syncRenderedTopology(nodes, cameraRef.current.scale);
 
       if (landscapeCacheRef.current) {
         renderLayeredLandscapeCache(
@@ -623,7 +797,6 @@ export function LivingTreeStage({
       const isNight = themeRef.current === 'night';
       const palette = THEME_DEFINITIONS[themeRef.current].canvas;
 
-      // Smooth dt-driven camera interpolation (e.g. zoom buttons / reset view)
       if (cameraTargetRef.current) {
         const target = cameraTargetRef.current;
         const k = 1 - Math.exp(-10 * dt);
@@ -640,10 +813,8 @@ export function LivingTreeStage({
           cameraRef.current = { ...target };
           cameraTargetRef.current = null;
         }
-        syncZoomIndicator(cameraRef.current.scale, vp.tier);
       }
 
-      // Subtle mouse parallax only on fine pointers & when motion is allowed
       if (reduced || !finePointerRef.current || vp.tier === 'mobile') {
         parallaxCurrentRef.current.x = 0;
         parallaxCurrentRef.current.y = 0;
@@ -662,7 +833,7 @@ export function LivingTreeStage({
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // L0–L2: Blit cached multi-layer atmospheric landscape with soft distant parallax
+      // L0–L2: Blit cached multi-layer atmospheric landscape
       const bgShiftX = Math.max(-36, Math.min(36, -cam.x * 0.04 + px * 0.25));
       ctx.drawImage(landscape, -48 + bgShiftX, 0, vp.width + 96, vp.height);
 
@@ -687,7 +858,7 @@ export function LivingTreeStage({
         ctx.globalAlpha = 1;
       }
 
-      // L3: World-space meadow, cached curved trunk/branches & watercolor foliage under EXACT camera transform
+      // L3: World-space meadow, cached trunk/branches/year-bands & watercolor foliage
       ctx.save();
       ctx.translate(vp.focalX + px, vp.focalY + py);
       ctx.scale(cam.scale, cam.scale);
@@ -712,7 +883,6 @@ export function LivingTreeStage({
         );
       }
 
-      // Batched watercolor canopy foliage (4 fill calls total)
       const leafStep =
         currWorld.leaves.length > 260 ||
         (vp.tier === 'mobile' && currWorld.leaves.length > 160)
@@ -745,54 +915,43 @@ export function LivingTreeStage({
       }
       ctx.restore();
 
-      // L4: Glowing hanging filaments & exact DOM MemoryOrb synchronization (0.00px drift)
-      const display = getOrbDisplayMetrics(
-        vp.tier,
-        currWorld.anchors.length,
-        cam.scale
+      // L4: Real-rectangle collision-free rendered nodes (singles + clusters) + exact filament synchronization
+      const nodes = computeRenderedTreeNodes(
+        currWorld,
+        elapsedSec,
+        cam,
+        vp,
+        { x: px, y: py },
+        reduced
       );
-      if (orbModeKeyRef.current !== display.mode) {
-        orbModeKeyRef.current = display.mode;
-        setOrbModeKey(display.mode);
-      }
+      syncRenderedTopology(nodes, cam.scale);
 
-      for (let i = 0; i < currWorld.anchors.length; i += 1) {
-        const anchor = currWorld.anchors[i];
-        const proj = projectAnchorToScreen(
-          anchor,
-          elapsedSec,
-          cam,
-          vp,
-          { x: px, y: py },
-          reduced,
-          display
-        );
-
-        const midX = (proj.tipScreenX + proj.attachScreenX) * 0.5;
-        const midY = (proj.tipScreenY + proj.attachScreenY) * 0.5;
+      for (const node of nodes) {
+        const midX = (node.tipScreenX + node.attachScreenX) * 0.5;
+        const midY = (node.tipScreenY + node.attachScreenY) * 0.5;
 
         ctx.strokeStyle = palette.filamentGlow;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(proj.tipScreenX, proj.tipScreenY);
-        ctx.quadraticCurveTo(midX, midY + 4, proj.attachScreenX, proj.attachScreenY);
+        ctx.moveTo(node.tipScreenX, node.tipScreenY);
+        ctx.quadraticCurveTo(midX, midY + 4, node.attachScreenX, node.attachScreenY);
         ctx.stroke();
 
         ctx.strokeStyle = palette.filamentColor;
         ctx.lineWidth = 1.15;
         ctx.beginPath();
-        ctx.moveTo(proj.tipScreenX, proj.tipScreenY);
-        ctx.quadraticCurveTo(midX, midY + 4, proj.attachScreenX, proj.attachScreenY);
+        ctx.moveTo(node.tipScreenX, node.tipScreenY);
+        ctx.quadraticCurveTo(midX, midY + 4, node.attachScreenX, node.attachScreenY);
         ctx.stroke();
 
         ctx.fillStyle = palette.filamentGlow;
         ctx.beginPath();
-        ctx.arc(proj.tipScreenX, proj.tipScreenY, 3.2, 0, Math.PI * 2);
+        ctx.arc(node.tipScreenX, node.tipScreenY, 3.2, 0, Math.PI * 2);
         ctx.fill();
 
-        const orbEl = orbRefs.current[i];
-        if (orbEl) {
-          orbEl.style.transform = `translate3d(${proj.boxLeft.toFixed(1)}px, ${proj.boxTop.toFixed(1)}px, 0)`;
+        const domEl = nodeDomRefs.current.get(node.id);
+        if (domEl) {
+          domEl.style.transform = `translate3d(${node.boxLeft.toFixed(1)}px, ${node.boxTop.toFixed(1)}px, 0)`;
         }
       }
 
@@ -902,7 +1061,6 @@ export function LivingTreeStage({
     };
 
     const handlePointerDown = (event: PointerEvent) => {
-      // Ignore clicks on canvas control buttons
       const targetEl = event.target as HTMLElement | null;
       if (targetEl?.closest('[data-canvas-control="true"]')) {
         return;
@@ -938,7 +1096,6 @@ export function LivingTreeStage({
     const handlePointerMove = (event: PointerEvent) => {
       const rect = container.getBoundingClientRect();
 
-      // Update gentle pointer parallax when not dragging
       if (
         !dragOriginRef.current &&
         finePointerRef.current &&
@@ -960,7 +1117,6 @@ export function LivingTreeStage({
         y: event.clientY,
       });
 
-      // Two-finger pinch zoom
       if (activePointersRef.current.size === 2 && pinchStateRef.current) {
         const pts = Array.from(activePointersRef.current.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -977,13 +1133,11 @@ export function LivingTreeStage({
           parallaxCurrentRef.current
         );
         cameraRef.current = nextCam;
-        syncZoomIndicator(nextCam.scale, viewportRef.current.tier);
         needsDrawRef.current = true;
         if (reducedMotionRef.current) drawFrame(0);
         return;
       }
 
-      // Single-pointer map pan
       if (dragOriginRef.current && activePointersRef.current.size === 1) {
         const dx = event.clientX - dragOriginRef.current.x;
         const dy = event.clientY - dragOriginRef.current.y;
@@ -1011,9 +1165,16 @@ export function LivingTreeStage({
     };
 
     const handlePointerUpOrCancel = (event: PointerEvent) => {
-      activePointersRef.current.delete(event.pointerId);
+      const wasActive = activePointersRef.current.delete(event.pointerId);
+      if (!wasActive) {
+        return;
+      }
+
       if (didDragRef.current) {
-        suppressClickUntilRef.current = performance.now() + 180;
+        // Suppress accidental click right after drag/pinch; on pointercancel release cleanly without blocking later clicks
+        suppressClickUntilRef.current =
+          event.type === 'pointercancel' ? 0 : performance.now() + 140;
+        onCameraCommitRef.current({ ...cameraRef.current });
       }
       if (activePointersRef.current.size < 2) {
         pinchStateRef.current = null;
@@ -1048,9 +1209,15 @@ export function LivingTreeStage({
       if (nextCam.scale !== cameraRef.current.scale) {
         event.preventDefault();
         cameraRef.current = nextCam;
-        syncZoomIndicator(nextCam.scale, viewportRef.current.tier);
         needsDrawRef.current = true;
         if (reducedMotionRef.current) drawFrame(0);
+        if (wheelCommitTimerRef.current !== null) {
+          window.clearTimeout(wheelCommitTimerRef.current);
+        }
+        wheelCommitTimerRef.current = window.setTimeout(() => {
+          wheelCommitTimerRef.current = null;
+          onCameraCommitRef.current({ ...cameraRef.current });
+        }, 120);
       }
     };
 
@@ -1074,14 +1241,14 @@ export function LivingTreeStage({
       }
     };
 
-    updateSize(container.clientWidth, container.clientHeight);
+    updateSize(container.clientWidth, container.clientHeight, true);
     ensureLoop();
 
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
         if (width > 0 && height > 0) {
-          updateSize(width, height);
+          updateSize(width, height, false);
           drawFrame(0);
         }
       }
@@ -1099,6 +1266,9 @@ export function LivingTreeStage({
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (wheelCommitTimerRef.current !== null) {
+        window.clearTimeout(wheelCommitTimerRef.current);
+      }
       resizeObserver.disconnect();
       container.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -1109,89 +1279,86 @@ export function LivingTreeStage({
       motionQuery.removeEventListener('change', handleMotionChange);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [syncZoomIndicator]);
+  }, [syncRenderedTopology]);
 
-  // Redraw immediately in reduced-motion mode when theme or world updates
+  // Synchronize newly mounted single/cluster DOM node transforms immediately (also supports reduced-motion static repaint)
   useEffect(() => {
-    if (!reducedMotionRef.current) return;
-    const container = stageRef.current;
-    if (!container) return;
-    // Trigger one static frame paint via ResizeObserver/style sync
-    const canvas = canvasRef.current;
-    const landscape = landscapeCacheRef.current;
-    if (canvas && landscape) {
-      const vp = viewportRef.current;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      renderLayeredLandscapeCache(landscape, vp.width, vp.height, dpr, theme);
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        const cam = cameraRef.current;
-        const currWorld = worldRef.current;
-        const palette = THEME_DEFINITIONS[theme].canvas;
-        ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.drawImage(landscape, -48, 0, vp.width + 96, vp.height);
-        ctx.save();
-        ctx.translate(vp.focalX, vp.focalY);
-        ctx.scale(cam.scale, cam.scale);
-        ctx.translate(-cam.x, -cam.y);
-        drawWorldMeadow(ctx, currWorld, theme);
-        const treeCache = treeCacheRef.current;
-        if (treeCache) {
-          if (treeCache.worldRef !== currWorld || treeCache.theme !== theme) {
-            renderTreeBranchesCache(treeCache, currWorld, theme);
-          }
-          ctx.drawImage(
-            treeCache.canvas,
-            treeCache.worldX,
-            treeCache.worldY,
-            treeCache.worldW,
-            treeCache.worldH
-          );
-        }
-        for (let tone = 0; tone < palette.leafTones.length; tone += 1) {
-          ctx.fillStyle = palette.leafTones[tone];
-          ctx.beginPath();
-          for (const leaf of currWorld.leaves) {
-            if (leaf.toneIndex !== tone) continue;
-            const sx = leaf.x + Math.cos(leaf.angle) * leaf.radiusX;
-            const sy = leaf.y + Math.sin(leaf.angle) * leaf.radiusX;
-            ctx.moveTo(sx, sy);
-            ctx.ellipse(leaf.x, leaf.y, leaf.radiusX, leaf.radiusY, leaf.angle, 0, Math.PI * 2);
-          }
-          ctx.fill();
-        }
-        ctx.restore();
-        const display = getOrbDisplayMetrics(vp.tier, currWorld.anchors.length, cam.scale);
-        for (let i = 0; i < currWorld.anchors.length; i += 1) {
-          const anchor = currWorld.anchors[i];
-          const proj = projectAnchorToScreen(
-            anchor,
-            0,
-            cam,
-            vp,
-            { x: 0, y: 0 },
-            true,
-            display
-          );
-          ctx.strokeStyle = palette.filamentColor;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(proj.tipScreenX, proj.tipScreenY);
-          ctx.lineTo(proj.attachScreenX, proj.attachScreenY);
-          ctx.stroke();
-          const orbEl = orbRefs.current[i];
-          if (orbEl) {
-            orbEl.style.transform = `translate3d(${proj.boxLeft.toFixed(1)}px, ${proj.boxTop.toFixed(1)}px, 0)`;
-          }
-        }
-        ctx.restore();
+    for (const node of renderedNodes) {
+      const domEl = nodeDomRefs.current.get(node.id);
+      if (domEl) {
+        domEl.style.transform = `translate3d(${node.boxLeft.toFixed(1)}px, ${node.boxTop.toFixed(1)}px, 0)`;
       }
     }
-  }, [theme, world, orbModeKey]);
+    if (!reducedMotionRef.current) return;
+    const canvas = canvasRef.current;
+    const landscape = landscapeCacheRef.current;
+    if (!canvas || !landscape) return;
+
+    const vp = viewportRef.current;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderLayeredLandscapeCache(landscape, vp.width, vp.height, dpr, theme);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const cam = cameraRef.current;
+    const currWorld = worldRef.current;
+    const palette = THEME_DEFINITIONS[theme].canvas;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.drawImage(landscape, -48, 0, vp.width + 96, vp.height);
+    ctx.save();
+    ctx.translate(vp.focalX, vp.focalY);
+    ctx.scale(cam.scale, cam.scale);
+    ctx.translate(-cam.x, -cam.y);
+    drawWorldMeadow(ctx, currWorld, theme);
+    const treeCache = treeCacheRef.current;
+    if (treeCache) {
+      if (treeCache.worldRef !== currWorld || treeCache.theme !== theme) {
+        renderTreeBranchesCache(treeCache, currWorld, theme);
+      }
+      ctx.drawImage(
+        treeCache.canvas,
+        treeCache.worldX,
+        treeCache.worldY,
+        treeCache.worldW,
+        treeCache.worldH
+      );
+    }
+    for (let tone = 0; tone < palette.leafTones.length; tone += 1) {
+      ctx.fillStyle = palette.leafTones[tone];
+      ctx.beginPath();
+      for (const leaf of currWorld.leaves) {
+        if (leaf.toneIndex !== tone) continue;
+        const sx = leaf.x + Math.cos(leaf.angle) * leaf.radiusX;
+        const sy = leaf.y + Math.sin(leaf.angle) * leaf.radiusX;
+        ctx.moveTo(sx, sy);
+        ctx.ellipse(leaf.x, leaf.y, leaf.radiusX, leaf.radiusY, leaf.angle, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+
+    for (const node of renderedNodes) {
+      ctx.strokeStyle = palette.filamentColor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(node.tipScreenX, node.tipScreenY);
+      ctx.lineTo(node.attachScreenX, node.attachScreenY);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }, [theme, world, renderedNodes]);
 
   const atMinZoom = zoomPercent <= Math.round(CAMERA_MIN_SCALE * 100) + 1;
   const atMaxZoom = zoomPercent >= Math.round(CAMERA_MAX_SCALE * 100) - 1;
+
+  const activeClusterTrips = useMemo(() => {
+    if (!activeCluster) return [];
+    return activeCluster.tripIds
+      .map((id) => tripById.get(id))
+      .filter((t): t is Trip => Boolean(t));
+  }, [activeCluster, tripById]);
 
   return (
     <div
@@ -1199,7 +1366,10 @@ export function LivingTreeStage({
       data-testid="living-tree-stage"
       data-theme={theme}
       data-zoom={zoomPercent}
+      data-cam-x={Math.round(cameraRef.current.x)}
+      data-cam-y={Math.round(cameraRef.current.y)}
       data-node-count={trips.length}
+      data-rendered-count={renderedNodes.length}
       style={{ touchAction: 'none' }}
       className={`relative h-[460px] w-full overflow-hidden select-none sm:h-[500px] lg:h-screen lg:min-h-[700px] ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
@@ -1212,28 +1382,61 @@ export function LivingTreeStage({
         className="block h-full w-full"
       />
 
-      {/* Synchronized World-Space DOM Memory Lantern Orbs */}
+      {/* Synchronized World-Space DOM Memory Orbs & Expandable Chronological Clusters (keyed by stable ID) */}
       <div
         aria-label="旅树上的记忆灯球"
         className="pointer-events-none absolute inset-0"
       >
-        {trips.map((trip, index) => (
-          <div key={trip.id} className="pointer-events-auto">
-            <MemoryOrb
-              ref={(el) => {
-                orbRefs.current[index] = el;
-              }}
-              trip={trip}
-              theme={theme}
-              display={currentOrbDisplay}
-              isSelected={trip.id === selectedTripId}
-              isActivating={trip.id === activatingTripId}
-              isReturningHighlight={trip.id === returningHighlightId}
-              shouldSuppressClick={shouldSuppressClick}
-              onSelect={onSelectTrip}
-            />
-          </div>
-        ))}
+        {renderedNodes.map((node) => {
+          if (node.kind === 'single') {
+            const trip = tripById.get(node.tripId);
+            if (!trip) return null;
+            return (
+              <div key={node.id} className="pointer-events-auto">
+                <MemoryOrb
+                  ref={(el) => {
+                    if (el) {
+                      nodeDomRefs.current.set(node.id, el);
+                    } else {
+                      nodeDomRefs.current.delete(node.id);
+                    }
+                  }}
+                  trip={trip}
+                  theme={theme}
+                  display={currentOrbDisplay}
+                  isSelected={trip.id === selectedTripId}
+                  isActivating={trip.id === activatingTripId}
+                  isReturningHighlight={trip.id === returningHighlightId}
+                  shouldSuppressClick={shouldSuppressClick}
+                  onSelect={onSelectTrip}
+                />
+              </div>
+            );
+          }
+
+          const members = node.tripIds
+            .map((id) => tripById.get(id))
+            .filter((t): t is Trip => Boolean(t));
+
+          return (
+            <div key={node.id} className="pointer-events-auto">
+              <ClusterOrb
+                ref={(el) => {
+                  if (el) {
+                    nodeDomRefs.current.set(node.id, el);
+                  } else {
+                    nodeDomRefs.current.delete(node.id);
+                  }
+                }}
+                cluster={node}
+                memberTrips={members}
+                isSelected={node.tripIds.includes(selectedTripId)}
+                shouldSuppressClick={shouldSuppressClick}
+                onExpandCluster={(c) => setActiveCluster(c)}
+              />
+            </div>
+          );
+        })}
       </div>
 
       {/* Empty state whisper when 0 journeys */}
@@ -1294,6 +1497,16 @@ export function LivingTreeStage({
           <span className="hidden sm:inline">回到全树</span>
         </button>
       </div>
+
+      {/* Accessible Expandable Cluster Member List */}
+      <ClusterPopover
+        cluster={activeCluster}
+        memberTrips={activeClusterTrips}
+        theme={theme}
+        onClose={() => setActiveCluster(null)}
+        onZoomIntoCluster={handleZoomIntoCluster}
+        onSelectTrip={onSelectTrip}
+      />
     </div>
   );
 }

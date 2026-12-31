@@ -34,8 +34,50 @@ export function formatShortDate(isoDate: string): string {
   return `${parts[0]}.${parts[1]}.${parts[2]}`;
 }
 
+export function formatDateRange(minIsoDate: string, maxIsoDate: string): string {
+  if (minIsoDate === maxIsoDate) {
+    return formatShortDate(minIsoDate);
+  }
+  const p1 = minIsoDate.split('-');
+  const p2 = maxIsoDate.split('-');
+  if (p1.length === 3 && p2.length === 3) {
+    if (p1[0] === p2[0]) {
+      if (p1[1] === p2[1]) {
+        return `${p1[0]}.${p1[1]}.${p1[2]}–${p2[2]}`;
+      }
+      return `${p1[0]}.${p1[1]}–${p2[1]}`;
+    }
+    return `${p1[0]}.${p1[1]}–${p2[0]}.${p2[1]}`;
+  }
+  return `${formatShortDate(minIsoDate)}–${formatShortDate(maxIsoDate)}`;
+}
+
+/**
+ * Canonical chronological ascending comparator (oldest first, same-day deterministic ID ascending).
+ * Used by F09 tree layout so root = oldest, crown = newest, left->right ascending.
+ */
+export function compareTripsChronologicallyAsc(a: Trip, b: Trip): number {
+  const dateDiff = a.date.localeCompare(b.date);
+  if (dateDiff !== 0) {
+    return dateDiff;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+/**
+ * Canonical chronological descending comparator (newest first, same-day deterministic ID ascending).
+ * Used by the Timeline sidebar so newest journeys appear first while keeping same-day tie-breaking deterministic.
+ */
+export function compareTripsChronologicallyDesc(a: Trip, b: Trip): number {
+  const dateDiff = b.date.localeCompare(a.date);
+  if (dateDiff !== 0) {
+    return dateDiff;
+  }
+  return a.id.localeCompare(b.id);
+}
+
 export function groupTripsByYear(trips: Trip[]): YearGroup[] {
-  const sorted = [...trips].sort((a, b) => b.date.localeCompare(a.date));
+  const sorted = [...trips].sort(compareTripsChronologicallyDesc);
   const map = new Map<number, Trip[]>();
 
   for (const trip of sorted) {
@@ -59,13 +101,12 @@ export function groupTripsByYear(trips: Trip[]): YearGroup[] {
  * 3-5 -> Lv.2 枝叶初展
  * 6-10 -> Lv.3 繁荫成林
  * 11+ -> Lv.4 岁月古树
- * Progress is strictly monotonic from 0 to 100 across 0..12 trips so crossing a level never drops progress backward.
  */
 export function computeGrowthStats(trips: Trip[]): GrowthStats {
   const tripCount = trips.length;
   const demoCount = trips.filter((t) => t.isDemo).length;
   const userCount = tripCount - demoCount;
-  const provinces = new Set(trips.map((t) => t.province));
+  const provinces = new Set(trips.map((t) => t.province).filter(Boolean));
   const badges = new Set(trips.map((t) => t.ecoBadge.id));
   const photoCount = trips.reduce((sum, t) => sum + t.photoCount, 0);
 

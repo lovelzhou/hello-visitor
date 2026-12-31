@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -7,6 +7,8 @@ import {
   Images,
   MapPin,
   Palette,
+  Pencil,
+  Trash2,
   Video,
 } from 'lucide-react';
 import { formatChineseDate } from '../utils/tripStats';
@@ -16,10 +18,24 @@ import { EcoBadgeIcon } from './EcoBadgeIcon';
 interface TripDetailCanvasProps {
   trip: Trip;
   theme: ThemeMode;
+  isFixtureMode?: boolean;
+  onEditTrip?: (trip: Trip) => void;
+  onDeleteTrip?: (trip: Trip) => void;
 }
 
-export function TripDetailCanvas({ trip, theme }: TripDetailCanvasProps) {
+export function TripDetailCanvas({
+  trip,
+  theme,
+  isFixtureMode = false,
+  onEditTrip,
+  onDeleteTrip,
+}: TripDetailCanvasProps) {
   const [heroError, setHeroError] = useState(false);
+
+  useEffect(() => {
+    setHeroError(false);
+  }, [trip.coverImage, trip.id]);
+
   const badgeAccent =
     theme === 'night' ? trip.ecoBadge.accentDark : trip.ecoBadge.accentLight;
 
@@ -54,10 +70,41 @@ export function TripDetailCanvas({ trip, theme }: TripDetailCanvasProps) {
           />
 
           <div className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-white/95 sm:px-8">
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-black/45 px-2.5 py-1 font-medium backdrop-blur-xs">
-              {trip.isDemo ? '示范旅程' : '本地旅程'}
-            </span>
-            <span className="text-white/90">{trip.assetAttribution}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-black/45 px-2.5 py-1 font-medium backdrop-blur-xs">
+                {trip.isDemo ? '示范旅程' : '本地旅程'}
+              </span>
+              <span className="hidden text-white/85 sm:inline">
+                {trip.assetAttribution}
+              </span>
+            </div>
+
+            {!isFixtureMode && (onEditTrip || onDeleteTrip) && (
+              <div className="flex items-center gap-1.5">
+                {onEditTrip && (
+                  <button
+                    type="button"
+                    data-testid="edit-trip-btn"
+                    onClick={() => onEditTrip(trip)}
+                    className="tt-interactive inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/20 bg-black/45 px-3 text-xs font-medium text-white hover:bg-black/65 backdrop-blur-xs cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>编辑</span>
+                  </button>
+                )}
+                {onDeleteTrip && (
+                  <button
+                    type="button"
+                    data-testid="delete-trip-btn"
+                    onClick={() => onDeleteTrip(trip)}
+                    className="tt-interactive inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-red-300/30 bg-black/45 px-3 text-xs font-medium text-red-100 hover:bg-red-900/70 backdrop-blur-xs cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>删除</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="absolute inset-x-0 bottom-0 px-5 pb-6 pt-12 text-[#FAF7F0] sm:px-8 sm:pb-8">
@@ -165,7 +212,9 @@ export function TripDetailCanvas({ trip, theme }: TripDetailCanvasProps) {
               <span>园丁散文游记</span>
             </h2>
             <span className="text-xs text-[var(--tt-text-muted)]">
-              示范文本 · 自动生成将于 M4-01 接入
+              {trip.isDemo
+                ? '示范文本 · 自动生成将于 M4-01 接入'
+                : '本地手记 · 已存本机 IndexedDB'}
             </span>
           </div>
 

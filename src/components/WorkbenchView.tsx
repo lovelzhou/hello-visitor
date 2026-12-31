@@ -11,9 +11,12 @@ interface WorkbenchViewProps {
   totalTrips: number;
   theme: ThemeMode;
   isReturning: boolean;
+  isFixtureMode: boolean;
   onSelectTrip: (tripId: string) => void;
   onReturnTree: () => void;
   onOpenNewTrip: () => void;
+  onEditTrip: (trip: Trip) => void;
+  onDeleteTrip: (trip: Trip) => void;
 }
 
 export function WorkbenchView({
@@ -22,9 +25,12 @@ export function WorkbenchView({
   totalTrips,
   theme,
   isReturning,
+  isFixtureMode,
   onSelectTrip,
   onReturnTree,
   onOpenNewTrip,
+  onEditTrip,
+  onDeleteTrip,
 }: WorkbenchViewProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const drawerPanelRef = useRef<HTMLDivElement | null>(null);
@@ -37,6 +43,7 @@ export function WorkbenchView({
 
   return (
     <div
+      data-testid="workbench-view"
       className={`min-h-screen bg-[var(--tt-bg-workbench)] pt-[56px] text-[var(--tt-text-primary)] transition-[opacity,transform] duration-300 ease-out ${
         isReturning ? 'translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
       }`}
@@ -86,6 +93,9 @@ export function WorkbenchView({
               key={selectedTrip.id}
               trip={selectedTrip}
               theme={theme}
+              isFixtureMode={isFixtureMode}
+              onEditTrip={onEditTrip}
+              onDeleteTrip={onDeleteTrip}
             />
           ) : (
             <div className="mx-auto max-w-xl px-6 py-20 text-center">
@@ -94,7 +104,7 @@ export function WorkbenchView({
                   时光丝线尚待点亮
                 </h1>
                 <p className="mt-3 text-sm leading-relaxed text-[var(--tt-text-secondary)]">
-                  当前画布下还没有旅程记录。你可以返回成长树欣赏幼苗姿态，或了解 M2 本地上传与持久化规划。
+                  当前没有已保存的旅程记录（已清空的示范旅程不会自动补回）。你可以直接种下第一段真实记忆，或返回成长树观察幼苗姿态。
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <button
@@ -111,7 +121,7 @@ export function WorkbenchView({
                     className="tt-interactive inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--tt-accent-primary)] px-4 text-sm font-medium text-[var(--tt-accent-ink)] hover:bg-[var(--tt-accent-hover)] cursor-pointer"
                   >
                     <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>查看 M2 上传规划</span>
+                    <span>浇灌新旅程</span>
                   </button>
                 </div>
               </div>

@@ -4,46 +4,54 @@ import type {
   LeafNode,
   OrbDisplayMetrics,
   ProjectedOrb,
+  RenderedClusterNode,
+  RenderedTreeNode,
   TreeAnchor,
   TreeCamera,
+  TreeTimeBand,
   TreeWorld,
   Trip,
   ViewportMetrics,
 } from '../types/trip';
+import { compareTripsChronologicallyAsc, formatDateRange } from './tripStats';
 
-export const CAMERA_MIN_SCALE = 0.45;
+export const CAMERA_MIN_SCALE = 0.25;
 export const CAMERA_MAX_SCALE = 2.4;
-export const DRAG_CLICK_THRESHOLD_PX = 6;
-
-function hashString(input: string): number {
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
+export const DRAG_CLICK_THRESHOLD_PX = 7;
 
 function createSeededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
+    return state / 0xffffffff;
   };
 }
 
+export function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Returns the real rendered DOM dimensions & filament eyelet offset for a single memory orb.
+ * Used identically by MemoryOrb.tsx, LivingTreeStage.tsx, clustering, and collision tests.
+ */
 export function getOrbDisplayMetrics(
   tier: BreakpointTier,
   tripCount: number,
   cameraScale: number
 ): OrbDisplayMetrics {
-  if (tripCount > 10 && cameraScale < 1.05) {
+  if (tripCount > 12 && cameraScale < 0.88) {
     return {
       mode: 'dense-seed',
-      width: 56,
-      height: 56,
-      attachOffsetX: 28,
-      attachOffsetY: 5,
+      width: 54,
+      height: 54,
+      attachOffsetX: 27,
+      attachOffsetY: 6,
     };
   }
 
@@ -53,106 +61,127 @@ export function getOrbDisplayMetrics(
       width: 116,
       height: 92,
       attachOffsetX: 58,
-      attachOffsetY: 5,
-    };
-  }
-
-  if (tier === 'tablet') {
-    return {
-      mode: 'desktop-capsule',
-      width: 172,
-      height: 76,
-      attachOffsetX: 86,
-      attachOffsetY: 5,
+      attachOffsetY: 6,
     };
   }
 
   if (tier === 'laptop') {
     return {
       mode: 'desktop-capsule',
-      width: 176,
-      height: 78,
-      attachOffsetX: 88,
-      attachOffsetY: 5,
+      width: 184,
+      height: 66,
+      attachOffsetX: 92,
+      attachOffsetY: 6,
     };
   }
 
   return {
     mode: 'desktop-capsule',
-    width: 192,
-    height: 82,
-    attachOffsetX: 96,
-    attachOffsetY: 5,
+    width: 196,
+    height: 68,
+    attachOffsetX: 98,
+    attachOffsetY: 6,
   };
 }
 
-interface AnchorCandidate {
-  tripId: string;
-  index: number;
-  x: number;
-  y: number;
-  stringLen: number;
-  swayPhase: number;
-  swayAmp: number;
+/**
+ * Returns the real rendered DOM dimensions for an expandable cluster node.
+ */
+export function getClusterDisplayMetrics(tier: BreakpointTier): {
+  width: number;
+  height: number;
+  attachOffsetX: number;
+  attachOffsetY: number;
+} {
+  if (tier === 'mobile') {
+    return {
+      width: 134,
+      height: 56,
+      attachOffsetX: 67,
+      attachOffsetY: 6,
+    };
+  }
+  return {
+    width: 158,
+    height: 64,
+    attachOffsetX: 79,
+    attachOffsetY: 6,
+  };
 }
 
-const SIGNATURE_FOUR_SLOTS: Array<{ x: number; y: number; stringLen: number }> = [
-  { x: -190, y: -515, stringLen: 44 },
-  { x: 185, y: -535, stringLen: 46 },
-  { x: -180, y: -245, stringLen: 44 },
-  { x: 190, y: -255, stringLen: 44 },
-];
-
-function resolveWorldAnchorCollisions(
-  candidates: AnchorCandidate[],
-  minSepX: number,
-  minSepY: number
-) {
-  const iterations = candidates.length > 20 ? 36 : 24;
-  for (let iter = 0; iter < iterations; iter += 1) {
-    let moved = false;
-    for (let i = 0; i < candidates.length; i += 1) {
-      for (let j = i + 1; j < candidates.length; j += 1) {
-        const a = candidates[i];
-        const b = candidates[j];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const overlapX = minSepX - Math.abs(dx);
-        const overlapY = minSepY - Math.abs(dy);
-
-        if (overlapX > 0 && overlapY > 0) {
-          moved = true;
-          if (overlapX < overlapY) {
-            const push = overlapX * 0.54 + 1;
-            const sign = dx >= 0 ? 1 : -1;
-            a.x -= sign * push;
-            b.x += sign * push;
-          } else {
-            const push = overlapY * 0.54 + 1;
-            const sign = dy >= 0 ? 1 : -1;
-            a.y -= sign * push;
-            b.y += sign * push;
-          }
-        }
-      }
-    }
-    // Keep all anchors above trunk root level and away from trunk center spine
-    for (const c of candidates) {
-      if (c.y > -175) c.y = -175;
-      if (Math.abs(c.x) < 48 && c.y > -320) {
-        c.x = c.x < 0 ? -56 : 56;
-      }
-    }
-    if (!moved) break;
-  }
+interface RawTimeBand {
+  id: string;
+  label: string;
+  startYear: number;
+  endYear: number;
+  trips: Trip[];
 }
 
 /**
- * Generates a deterministic, expandable living tree in World Coordinates (trunk base at 0,0).
- * Tree geometry is independent of theme, mouse movement, resize, or camera zoom.
+ * Groups chronologically sorted trips into adaptive yearly/multi-year time bands (max 5 bands).
+ * Oldest band comes first (placed nearest to trunk root); newest band last (placed nearest to crown).
+ */
+function buildChronologicalBands(sortedTrips: Trip[]): RawTimeBand[] {
+  if (sortedTrips.length === 0) {
+    return [];
+  }
+
+  const byYear = new Map<number, Trip[]>();
+  for (const trip of sortedTrips) {
+    const list = byYear.get(trip.year);
+    if (list) {
+      list.push(trip);
+    } else {
+      byYear.set(trip.year, [trip]);
+    }
+  }
+
+  const years = Array.from(byYear.keys()).sort((a, b) => a - b);
+  const maxBands = 5;
+
+  if (years.length <= maxBands) {
+    return years.map((year) => ({
+      id: `band-${year}`,
+      label: `${year}`,
+      startYear: year,
+      endYear: year,
+      trips: byYear.get(year) ?? [],
+    }));
+  }
+
+  // Merge contiguous years evenly into at most 5 truthful range bands
+  const bands: RawTimeBand[] = [];
+  const step = Math.ceil(years.length / maxBands);
+  for (let i = 0; i < years.length; i += step) {
+    const slice = years.slice(i, i + step);
+    const startYear = slice[0];
+    const endYear = slice[slice.length - 1];
+    const combined: Trip[] = [];
+    for (const y of slice) {
+      combined.push(...(byYear.get(y) ?? []));
+    }
+    bands.push({
+      id: `band-${startYear}-${endYear}`,
+      label: startYear === endYear ? `${startYear}` : `${startYear}–${endYear}`,
+      startYear,
+      endYear,
+      trips: combined,
+    });
+  }
+  return bands;
+}
+
+/**
+ * Generates a deterministic, input-order-invariant, F09-chronological living tree in World Coordinates.
+ * - Trunk base at (0, 0), crown grows upward into negative Y.
+ * - Oldest journeys sit closest to the roots (larger Y); newest journeys sit highest near the crown (smaller Y).
+ * - Within each horizontal row of a time band, journeys progress strictly left-to-right by (date asc, id asc).
+ * - Every anchor connects to an actual drawn branch whose exact endpoint (x2, y2) IS (branchTipWorldX, branchTipWorldY).
  */
 export function generateTreeWorld(trips: Trip[]): TreeWorld {
-  const count = trips.length;
+  // Canonical F09 sort -> guarantees 100% input-order invariance
+  const sortedTrips = [...trips].sort(compareTripsChronologicallyAsc);
+  const count = sortedTrips.length;
   const rand = createSeededRandom(20261231 + count * 17);
   const branches: BranchSegment[] = [];
   const leaves: LeafNode[] = [];
@@ -160,23 +189,77 @@ export function generateTreeWorld(trips: Trip[]): TreeWorld {
   const trunkBaseX = 0;
   const trunkBaseY = 0;
 
-  // Scale canopy gracefully with trip count (0 = tender sapling, 4 = classic, 8/20/50 = grand ancient tree)
+  const rawBands = buildChronologicalBands(sortedTrips);
+
+  // Determine clean rows per band so nodes never stack vertically on top of each other
+  const maxColsPerRow =
+    count <= 4 ? 2 : count <= 8 ? 4 : count <= 20 ? 5 : 7;
+
+  interface PlannedRow {
+    bandIndex: number;
+    rowIndexInBand: number;
+    trips: Trip[];
+  }
+
+  const plannedRows: PlannedRow[] = [];
+  for (let bIdx = 0; bIdx < rawBands.length; bIdx += 1) {
+    const bandTrips = rawBands[bIdx].trips;
+    const rowCount = Math.max(1, Math.ceil(bandTrips.length / maxColsPerRow));
+    const perRow = Math.ceil(bandTrips.length / rowCount);
+    for (let r = 0; r < rowCount; r += 1) {
+      const slice = bandTrips.slice(r * perRow, (r + 1) * perRow);
+      if (slice.length > 0) {
+        plannedRows.push({ bandIndex: bIdx, rowIndexInBand: r, trips: slice });
+      }
+    }
+  }
+
+  const totalRows = plannedRows.length;
+  const maxRowItems = plannedRows.reduce(
+    (acc, r) => Math.max(acc, r.trips.length),
+    0
+  );
+
+  // World scale adapts smoothly from tender sapling (0) -> classic 4-orb -> grand ancient tree (50)
   const expansionFactor =
     count === 0
-      ? 0.52
+      ? 0.54
       : count <= 4
         ? 1
-        : Math.min(2.6, 1 + Math.sqrt(count - 4) * 0.24);
+        : Math.min(2.6, 1 + Math.sqrt(count - 4) * 0.25);
 
-  const trunkHeight = Math.round(310 * Math.min(1.55, 0.72 + expansionFactor * 0.28));
-  const trunkBaseThickness = count === 0 ? 14 : Math.min(40, 29 + Math.sqrt(count) * 1.4);
+  const bottomRowY = count <= 4 ? -252 : -235;
+  const rowStepY =
+    count <= 4 ? 268 : count <= 8 ? 198 : count <= 20 ? 156 : 138;
+  const bandGapBonusY = count <= 4 ? 0 : 28;
+
+  // Compute exact world Y for each planned row (strictly decreasing = higher up for newer rows!)
+  const rowWorldY: number[] = [];
+  let cursorY = bottomRowY;
+  for (let i = 0; i < totalRows; i += 1) {
+    if (i > 0) {
+      const crossedBand =
+        plannedRows[i].bandIndex !== plannedRows[i - 1].bandIndex;
+      cursorY -= rowStepY + (crossedBand ? bandGapBonusY : 0);
+    }
+    rowWorldY.push(cursorY);
+  }
+
+  const topAnchorY = totalRows > 0 ? rowWorldY[totalRows - 1] : -240;
+  const trunkHeight = Math.round(
+    count === 0
+      ? 235
+      : Math.max(300, Math.min(540, Math.abs(topAnchorY) * 0.58))
+  );
+  const trunkBaseThickness =
+    count === 0 ? 14 : Math.min(42, 29 + Math.sqrt(count) * 1.5);
 
   // Curved organic trunk built from 3 smoothly tapered connected segments
-  const t1x = -12 * expansionFactor * 0.7;
+  const t1x = -12 * Math.min(1.4, expansionFactor * 0.72);
   const t1y = -trunkHeight * 0.38;
-  const t2x = 8 * expansionFactor * 0.6;
+  const t2x = 8 * Math.min(1.4, expansionFactor * 0.62);
   const t2y = -trunkHeight * 0.72;
-  const crownX = -6 * expansionFactor * 0.5;
+  const crownX = -6 * Math.min(1.4, expansionFactor * 0.5);
   const crownY = -trunkHeight;
 
   branches.push(
@@ -213,7 +296,7 @@ export function generateTreeWorld(trips: Trip[]): TreeWorld {
   );
 
   // Flared organic surface roots into the meadow hillock
-  const rootSpan = 68 * Math.min(1.4, expansionFactor);
+  const rootSpan = 68 * Math.min(1.45, expansionFactor);
   branches.push(
     {
       x1: -4,
@@ -246,7 +329,7 @@ export function generateTreeWorld(trips: Trip[]): TreeWorld {
     depth: number,
     maxDepth: number
   ) => {
-    const bend = (rand() - 0.5) * 0.32;
+    const bend = (rand() - 0.5) * 0.3;
     const x2 = x + Math.cos(angle) * length;
     const y2 = y + Math.sin(angle) * length;
     const midAngle = angle + bend;
@@ -255,7 +338,6 @@ export function generateTreeWorld(trips: Trip[]): TreeWorld {
 
     branches.push({ x1: x, y1: y, cx, cy, x2, y2, thickness, depth });
 
-    // Layered watercolor leaves leaving 25-35% natural breathing space
     if (depth >= 2) {
       const leafBatch = depth === maxDepth ? 3 : 2;
       for (let i = 0; i < leafBatch; i += 1) {
@@ -293,118 +375,159 @@ export function generateTreeWorld(trips: Trip[]): TreeWorld {
     }
   };
 
+  const canopyRadius =
+    count === 0
+      ? 180
+      : count <= 4
+        ? 320
+        : Math.round(
+            Math.max(
+              330,
+              Math.abs(topAnchorY) * 0.64,
+              maxRowItems * 96
+            )
+          );
+
   if (count === 0) {
-    // Tender sapling shoots for empty state (0 trips)
     growBranch(crownX, crownY, -Math.PI * 0.72, 95, 7, 1, 3);
     growBranch(crownX, crownY, -Math.PI * 0.3, 102, 7, 1, 3);
   } else {
-    const baseLimbLen = 135 * Math.min(1.9, expansionFactor);
-    const maxDepth = count >= 20 ? 4 : 4;
-    growBranch(t2x, t2y, -Math.PI * 0.8, baseLimbLen * 1.04, trunkBaseThickness * 0.44, 1, maxDepth);
-    growBranch(crownX, crownY, -Math.PI * 0.63, baseLimbLen * 0.96, trunkBaseThickness * 0.4, 1, maxDepth);
-    growBranch(crownX, crownY, -Math.PI * 0.37, baseLimbLen * 0.98, trunkBaseThickness * 0.4, 1, maxDepth);
-    growBranch(t2x, t2y + 8, -Math.PI * 0.21, baseLimbLen * 1.06, trunkBaseThickness * 0.44, 1, maxDepth);
+    const baseLimbLen = Math.min(275, Math.max(135, canopyRadius * 0.44));
+    growBranch(t2x, t2y, -Math.PI * 0.8, baseLimbLen * 1.04, trunkBaseThickness * 0.44, 1, 4);
+    growBranch(crownX, crownY, -Math.PI * 0.63, baseLimbLen * 0.96, trunkBaseThickness * 0.4, 1, 4);
+    growBranch(crownX, crownY, -Math.PI * 0.37, baseLimbLen * 0.98, trunkBaseThickness * 0.4, 1, 4);
+    growBranch(t2x, t2y + 8, -Math.PI * 0.21, baseLimbLen * 1.06, trunkBaseThickness * 0.44, 1, 4);
   }
 
-  // Build stable-ID anchor candidates dynamically for ANY count (0..50+)
-  const candidates: AnchorCandidate[] = [];
-  const canopyRadius =
-    count === 0 ? 180 : count <= 4 ? 320 : Math.round(310 + Math.sqrt(count) * 76);
-
-  if (count > 0 && count <= 4) {
-    for (let i = 0; i < count; i += 1) {
-      const trip = trips[i];
-      const h = hashString(trip.id);
-      const slot = SIGNATURE_FOUR_SLOTS[i];
-      candidates.push({
-        tripId: trip.id,
-        index: i,
-        x: slot.x,
-        y: slot.y,
-        stringLen: slot.stringLen,
-        swayPhase: ((h % 628) / 100),
-        swayAmp: 3.4 + ((h >>> 8) % 18) * 0.1,
-      });
-    }
-  } else if (count > 4) {
-    // Golden-angle upper canopy distribution anchored by stable trip ID hash
-    const goldenAngle = 2.39996323;
-    const crownCenterY = -trunkHeight - canopyRadius * 0.24;
-    for (let i = 0; i < count; i += 1) {
-      const trip = trips[i];
-      const h = hashString(trip.id);
-      const ringProgress = (i + 0.65) / count;
-      const radial = Math.sqrt(ringProgress) * canopyRadius * 0.96;
-      const theta = i * goldenAngle + ((h % 360) * Math.PI) / 1800;
-      const x = Math.cos(theta) * radial * 1.18;
-      // Keep canopy balanced as a broad natural arch above trunk
-      const rawY = crownCenterY + Math.sin(theta) * radial * 0.68;
-      const y = Math.min(-185, rawY);
-
-      candidates.push({
-        tripId: trip.id,
-        index: i,
-        x,
-        y,
-        stringLen: count > 10 ? 34 : 44,
-        swayPhase: ((h % 628) / 100),
-        swayAmp: count > 10 ? 2.4 : 3.2,
-      });
-    }
-
-    // Separate anchors cleanly in world space so orbs never collide
-    const minSepX = count > 10 ? 115 : 210;
-    const minSepY = count > 10 ? 96 : 145;
-    resolveWorldAnchorCollisions(candidates, minSepX, minSepY);
-  }
-
-  // Connect every anchor directly to an actual drawn branch whose exact endpoint IS branchTipWorld
+  // Place anchors strictly following F09:
+  // - Vertical: oldest band nearest trunk root, newest band highest near crown
+  // - Horizontal within row: strictly left-to-right ascending by (date asc, id asc)
   const anchors: TreeAnchor[] = [];
-  for (const c of candidates) {
-    const originX = c.x < 0 ? crownX - 6 : t2x + 6;
-    const originY = c.y < -trunkHeight * 1.05 ? crownY : t2y;
-    const midX = (originX + c.x) * 0.5;
-    const midY = Math.min(originY, c.y) - 34;
+  const bandYTracker = new Map<number, { top: number; bottom: number }>();
 
-    branches.push({
-      x1: originX,
-      y1: originY,
-      cx: midX,
-      cy: midY,
-      x2: c.x,
-      y2: c.y,
-      thickness: count > 15 ? 2.8 : 4.2,
-      depth: 2,
-    });
+  const colSpacingX =
+    count <= 4 ? 430 : count <= 8 ? 228 : count <= 20 ? 196 : 168;
 
-    // Add soft foliage framing around every hanging bough tip (capped for 50-node perf)
-    const tipLeafCount = count > 20 ? 3 : 6;
-    for (let l = 0; l < tipLeafCount; l += 1) {
-      const a = rand() * Math.PI * 2;
-      const dist = 12 + rand() * 26;
-      leaves.push({
-        x: c.x + Math.cos(a) * dist,
-        y: c.y - 6 + Math.sin(a) * dist * 0.72,
-        radiusX: 10 + rand() * 11,
-        radiusY: 6 + rand() * 7,
-        angle: rand() * Math.PI,
-        phase: rand() * Math.PI * 2,
-        speed: 0.6 + rand() * 0.65,
-        toneIndex: Math.floor(rand() * 4),
-        swayAmp: 2.2 + rand() * 3.0,
+  let globalIndex = 0;
+  for (let rIdx = 0; rIdx < plannedRows.length; rIdx += 1) {
+    const row = plannedRows[rIdx];
+    const baseY = rowWorldY[rIdx];
+    const n = row.trips.length;
+    const band = rawBands[row.bandIndex];
+
+    // Gentle tree-crown width envelope: middle bands slightly wider than very bottom/top
+    const rowProgress =
+      totalRows <= 1 ? 0.5 : rIdx / (totalRows - 1);
+    const crownEnvelope =
+      count <= 4 ? 1 : 0.9 + Math.sin(rowProgress * Math.PI) * 0.18;
+
+    const effectiveSpacing = colSpacingX * crownEnvelope;
+
+    for (let c = 0; c < n; c += 1) {
+      const trip = row.trips[c];
+      const h = hashString(trip.id);
+
+      let wx: number;
+      if (n === 1) {
+        // Keep single-trip rows slightly off the main trunk centerline so filament stays crisp
+        wx = rIdx % 2 === 0 ? -135 : 135;
+      } else {
+        wx = (c - (n - 1) / 2) * effectiveSpacing;
+      }
+
+      // Subtle organic micro-stagger (<= 10 world units) that NEVER crosses row/band order
+      const archLift =
+        n > 2
+          ? -Math.sin((c / (n - 1)) * Math.PI) * 14
+          : 0;
+      const organicY = ((h % 13) - 6) * 1.1;
+      const wy = Math.round((baseY + archLift + organicY) * 10) / 10;
+
+      const stringLen = count <= 4 ? 46 : count <= 10 ? 40 : 34;
+
+      // Connect each anchor to an actual drawn branch whose exact endpoint IS (wx, wy)
+      const originX = wx < 0 ? crownX - 6 : t2x + 6;
+      const originY =
+        wy < -trunkHeight * 0.95
+          ? crownY
+          : wy < -trunkHeight * 0.58
+            ? t2y
+            : t1y;
+      const midX = (originX + wx) * 0.5;
+      const midY = Math.min(originY, wy) - 28;
+
+      branches.push({
+        x1: originX,
+        y1: originY,
+        cx: midX,
+        cy: midY,
+        x2: wx,
+        y2: wy,
+        thickness: count > 15 ? 2.6 : 4.2,
+        depth: 2,
       });
-    }
 
-    anchors.push({
-      tripId: c.tripId,
-      index: c.index,
-      branchTipWorldX: c.x,
-      branchTipWorldY: c.y,
-      stringLengthWorld: c.stringLen,
-      swayPhase: c.swayPhase,
-      swayAmpWorld: c.swayAmp,
-    });
+      if (leaves.length < 340) {
+        const localLeaves = count > 20 ? 1 : 3;
+        for (let k = 0; k < localLeaves; k += 1) {
+          const angle = -Math.PI + (k + 0.5) * (Math.PI / localLeaves);
+          leaves.push({
+            x: wx + Math.cos(angle) * 24,
+            y: wy + Math.sin(angle) * 14 - 8,
+            radiusX: 14,
+            radiusY: 9,
+            angle: angle * 0.4,
+            phase: ((h % 628) / 100) + k,
+            speed: 0.72,
+            toneIndex: (globalIndex + k) % 4,
+            swayAmp: 2.2,
+          });
+        }
+      }
+
+      anchors.push({
+        tripId: trip.id,
+        bandId: band.id,
+        date: trip.date,
+        year: trip.year,
+        rowIndex: rIdx,
+        orderInRow: c,
+        index: globalIndex,
+        branchTipWorldX: wx,
+        branchTipWorldY: wy,
+        stringLengthWorld: stringLen,
+        swayPhase: (h % 628) / 100,
+        swayAmpWorld: count > 10 ? 2.2 : 3.2,
+      });
+
+      const tracker = bandYTracker.get(row.bandIndex);
+      if (tracker) {
+        tracker.top = Math.min(tracker.top, wy);
+        tracker.bottom = Math.max(tracker.bottom, wy);
+      } else {
+        bandYTracker.set(row.bandIndex, { top: wy, bottom: wy });
+      }
+
+      globalIndex += 1;
+    }
   }
+
+  // Finalize Time Bands metadata for subtle world-space year labels
+  const timeBands: TreeTimeBand[] = rawBands.map((band, bIdx) => {
+    const span = bandYTracker.get(bIdx) ?? { top: -300, bottom: -300 };
+    return {
+      id: band.id,
+      label: band.label,
+      startYear: band.startYear,
+      endYear: band.endYear,
+      minDate: band.trips[0]?.date ?? `${band.startYear}-01-01`,
+      maxDate: band.trips[band.trips.length - 1]?.date ?? `${band.endYear}-12-31`,
+      worldYTop: span.top,
+      worldYBottom: span.bottom,
+      worldYCenter: (span.top + span.bottom) * 0.5,
+      tripIds: band.trips.map((t) => t.id),
+    };
+  });
 
   // Compute exact world bounding box enclosing all branches, leaves, and hanging orbs
   let minX = -220;
@@ -449,6 +572,7 @@ export function generateTreeWorld(trips: Trip[]): TreeWorld {
       width: maxX - minX,
       height: maxY - minY,
     },
+    timeBands,
     branches,
     leaves,
     anchors,
@@ -493,8 +617,8 @@ export function clampCamera(
     CAMERA_MAX_SCALE,
     Math.max(CAMERA_MIN_SCALE, camera.scale)
   );
-  const padX = Math.max(180, world.bounds.width * 0.25);
-  const padY = Math.max(140, world.bounds.height * 0.25);
+  const padX = Math.max(200, world.bounds.width * 0.28);
+  const padY = Math.max(160, world.bounds.height * 0.28);
   const x = Math.min(
     world.bounds.maxX + padX,
     Math.max(world.bounds.minX - padX, camera.x)
@@ -531,8 +655,8 @@ export function zoomCameraAtPoint(
 }
 
 /**
- * Computes the ideal default "全树视角" camera that frames the living tree and all hanging orbs
- * cleanly inside the viewport safe zone across 320/390/768/960/1024/1440px without clipping or overlap.
+ * Computes the ideal default "全树视角" camera framing the living tree AND all hanging orbs/clusters
+ * cleanly inside the viewport safe zone across 320/390/768/960/1024/1440px with 0 clipping.
  */
 export function fitCameraToTree(
   world: TreeWorld,
@@ -541,18 +665,20 @@ export function fitCameraToTree(
   const availW = Math.max(220, viewport.safeRight - viewport.safeLeft);
   const availH = Math.max(240, viewport.safeBottom - viewport.safeTop);
 
-  // Compute exact world span needed by anchors + their real DOM card footprint + parallax safety margin
-  const probeScale = Math.min(1.15, Math.max(0.5, availW / world.bounds.width));
+  const probeScale = Math.min(1.15, Math.max(CAMERA_MIN_SCALE, availW / world.bounds.width));
   const orbMetrics = getOrbDisplayMetrics(
     viewport.tier,
     world.anchors.length,
     probeScale
   );
+  const clusterMetrics = getClusterDisplayMetrics(viewport.tier);
+  const maxBoxW = Math.max(orbMetrics.width, world.anchors.length > 4 ? clusterMetrics.width : 0);
+  const maxBoxH = Math.max(orbMetrics.height, world.anchors.length > 4 ? clusterMetrics.height : 0);
 
-  let reqMinX = world.bounds.minX;
-  let reqMaxX = world.bounds.maxX;
-  let reqMinY = world.bounds.minY;
-  let reqMaxY = Math.max(world.bounds.maxY, 32);
+  const reqMinX = world.bounds.minX;
+  const reqMaxX = world.bounds.maxX;
+  const reqMinY = world.bounds.minY;
+  const reqMaxY = Math.max(world.bounds.maxY, 32);
 
   if (world.anchors.length > 0) {
     let anchorMinX = Infinity;
@@ -566,15 +692,15 @@ export function fitCameraToTree(
       anchorMaxY = Math.max(anchorMaxY, a.branchTipWorldY + a.stringLengthWorld);
     }
 
-    const parallaxMarginX = viewport.tier === 'mobile' ? 4 : 18;
-    const parallaxMarginY = viewport.tier === 'mobile' ? 4 : 12;
+    const parallaxMarginX = viewport.tier === 'mobile' ? 6 : 18;
+    const parallaxMarginY = viewport.tier === 'mobile' ? 6 : 14;
     const usableWForAnchors = Math.max(
-      120,
-      availW - orbMetrics.width - parallaxMarginX * 2
+      100,
+      availW - maxBoxW - parallaxMarginX * 2
     );
     const usableHForAnchors = Math.max(
-      120,
-      availH - orbMetrics.height - parallaxMarginY * 2
+      100,
+      availH - maxBoxH - parallaxMarginY * 2
     );
 
     const anchorSpanX = Math.max(120, anchorMaxX - anchorMinX);
@@ -585,24 +711,23 @@ export function fitCameraToTree(
     const scaleByTreeW = (availW * 0.96) / Math.max(260, reqMaxX - reqMinX);
     const scaleByTreeH = (availH * 0.95) / Math.max(280, reqMaxY - reqMinY);
 
+    const rawFitScale =
+      world.anchors.length <= 4
+        ? Math.min(scaleByAnchorsX, scaleByAnchorsY, scaleByTreeH * 1.12, 1.12)
+        : Math.min(scaleByAnchorsX, scaleByAnchorsY, scaleByTreeW, scaleByTreeH, 1.12);
+
     const scale = Math.min(
       CAMERA_MAX_SCALE,
-      Math.max(
-        CAMERA_MIN_SCALE,
-        Math.min(scaleByAnchorsX, scaleByAnchorsY, scaleByTreeW, scaleByTreeH, 1.15)
-      )
+      Math.max(CAMERA_MIN_SCALE, rawFitScale)
     );
 
-    // Center horizontally on anchors/tree, vertically so orbs & trunk sit harmoniously in safe zone
     const centerWorldX = (anchorMinX + anchorMaxX) * 0.5;
     const safeCenterY = (viewport.safeTop + viewport.safeBottom) * 0.5;
-    const orbHalfShiftWorld = (orbMetrics.height * 0.42) / scale;
-    const centerWorldY =
-      (Math.min(anchorMinY, reqMinY * 0.78) +
-        Math.max(anchorMaxY + orbHalfShiftWorld, 18)) *
-      0.5;
+    const orbShiftDownWorld = (maxBoxH * 0.45) / scale;
+    const topVisualY = Math.min(anchorMinY, reqMinY * 0.78);
+    const bottomVisualY = Math.max(anchorMaxY + orbShiftDownWorld, 18);
+    const centerWorldY = (topVisualY + bottomVisualY) * 0.5;
 
-    // Offset camera Y so centerWorldY maps directly to safeCenterY
     const adjustedCamY = centerWorldY + (viewport.focalY - safeCenterY) / scale;
 
     return clampCamera({ x: centerWorldX, y: adjustedCamY, scale }, world);
@@ -634,8 +759,6 @@ export function fitCameraToTree(
 
 /**
  * Projects a single anchor into exact screen coordinates for BOTH Canvas filament and DOM MemoryOrb.
- * Filament start = exact worldToScreen(branchTipWorldX, branchTipWorldY).
- * Filament end = DOM orb attachment eyelet = (boxLeft + attachOffsetX, boxTop + attachOffsetY).
  */
 export function projectAnchorToScreen(
   anchor: TreeAnchor,
@@ -669,6 +792,7 @@ export function projectAnchorToScreen(
 
   return {
     tripId: anchor.tripId,
+    bandId: anchor.bandId,
     tipScreenX: tip.sx,
     tipScreenY: tip.sy,
     attachScreenX,
@@ -687,15 +811,24 @@ export interface RectOverlap {
   overlapY: number;
 }
 
-export function findProjectedOrbOverlaps(
-  orbs: ProjectedOrb[],
+export interface BoxLike {
+  id?: string;
+  tripId?: string;
+  boxLeft: number;
+  boxTop: number;
+  boxWidth: number;
+  boxHeight: number;
+}
+
+export function findBoxOverlaps(
+  boxes: BoxLike[],
   padding = 0
 ): RectOverlap[] {
   const overlaps: RectOverlap[] = [];
-  for (let i = 0; i < orbs.length; i += 1) {
-    for (let j = i + 1; j < orbs.length; j += 1) {
-      const a = orbs[i];
-      const b = orbs[j];
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i];
+      const b = boxes[j];
       const ax1 = a.boxLeft - padding;
       const ay1 = a.boxTop - padding;
       const ax2 = a.boxLeft + a.boxWidth + padding;
@@ -709,9 +842,225 @@ export function findProjectedOrbOverlaps(
       const ox = Math.min(ax2, bx2) - Math.max(ax1, bx1);
       const oy = Math.min(ay2, by2) - Math.max(ay1, by1);
       if (ox > 0 && oy > 0) {
-        overlaps.push({ a: a.tripId, b: b.tripId, overlapX: ox, overlapY: oy });
+        overlaps.push({
+          a: a.id ?? a.tripId ?? String(i),
+          b: b.id ?? b.tripId ?? String(j),
+          overlapX: ox,
+          overlapY: oy,
+        });
       }
     }
   }
   return overlaps;
+}
+
+export function findProjectedOrbOverlaps(
+  orbs: ProjectedOrb[],
+  padding = 0
+): RectOverlap[] {
+  return findBoxOverlaps(orbs, padding);
+}
+
+/**
+ * Computes real-rectangle collision-free rendered nodes (individual orbs + expandable clusters)
+ * for the current camera & viewport.
+ * - Uses ACTUAL DOM card rectangles (never world-center distance approximations).
+ * - Preserves chronological order inside clusters and computes truthful minDate..maxDate ranges.
+ * - Guarantees 0 pairwise AABB overlap across ALL rendered nodes at any density (0/4/8/20/50) and viewport.
+ * - Guarantees 100% member conservation (every tripId belongs to exactly one single or cluster node).
+ */
+export function computeRenderedTreeNodes(
+  world: TreeWorld,
+  timeSec: number,
+  camera: TreeCamera,
+  viewport: ViewportMetrics,
+  parallax: { x: number; y: number },
+  reducedMotion: boolean
+): RenderedTreeNode[] {
+  if (world.anchors.length === 0) {
+    return [];
+  }
+
+  const display = getOrbDisplayMetrics(
+    viewport.tier,
+    world.anchors.length,
+    camera.scale
+  );
+  const clusterMetrics = getClusterDisplayMetrics(viewport.tier);
+
+  const items: RenderedTreeNode[] = world.anchors.map((anchor) => {
+    const proj = projectAnchorToScreen(
+      anchor,
+      timeSec,
+      camera,
+      viewport,
+      parallax,
+      reducedMotion,
+      display
+    );
+    return {
+      kind: 'single',
+      id: anchor.tripId,
+      tripId: anchor.tripId,
+      bandId: anchor.bandId,
+      anchor,
+      tipScreenX: proj.tipScreenX,
+      tipScreenY: proj.tipScreenY,
+      attachScreenX: proj.attachScreenX,
+      attachScreenY: proj.attachScreenY,
+      boxLeft: proj.boxLeft,
+      boxTop: proj.boxTop,
+      boxWidth: proj.boxWidth,
+      boxHeight: proj.boxHeight,
+    };
+  });
+
+  // Merge any colliding real DOM rectangles into truthful chronological clusters (preferring same time band)
+  const gapPx = 4;
+  const maxIterations = items.length * 2 + 8;
+
+  for (let iter = 0; iter < maxIterations; iter += 1) {
+    let bestI = -1;
+    let bestJ = -1;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < items.length; i += 1) {
+      const a = items[i];
+      for (let j = i + 1; j < items.length; j += 1) {
+        const b = items[j];
+        const ox =
+          Math.min(a.boxLeft + a.boxWidth + gapPx, b.boxLeft + b.boxWidth + gapPx) -
+          Math.max(a.boxLeft - gapPx, b.boxLeft - gapPx);
+        const oy =
+          Math.min(a.boxTop + a.boxHeight + gapPx, b.boxTop + b.boxHeight + gapPx) -
+          Math.max(a.boxTop - gapPx, b.boxTop - gapPx);
+
+        if (ox > 0 && oy > 0) {
+          const acx = a.boxLeft + a.boxWidth * 0.5;
+          const acy = a.boxTop + a.boxHeight * 0.5;
+          const bcx = b.boxLeft + b.boxWidth * 0.5;
+          const bcy = b.boxTop + b.boxHeight * 0.5;
+          const sameBandBonus = a.bandId === b.bandId ? 0 : 10000;
+          const dist = Math.hypot(acx - bcx, acy - bcy) + sameBandBonus;
+          if (dist < bestScore) {
+            bestScore = dist;
+            bestI = i;
+            bestJ = j;
+          }
+        }
+      }
+    }
+
+    if (bestI === -1 || bestJ === -1) {
+      break;
+    }
+
+    const first = items[bestI];
+    const second = items[bestJ];
+    const combinedAnchors = [
+      ...(first.kind === 'single' ? [first.anchor] : first.anchors),
+      ...(second.kind === 'single' ? [second.anchor] : second.anchors),
+    ].sort((a, b) => {
+      const d = a.date.localeCompare(b.date);
+      return d !== 0 ? d : a.tripId.localeCompare(b.tripId);
+    });
+
+    const minDate = combinedAnchors[0].date;
+    const maxDate = combinedAnchors[combinedAnchors.length - 1].date;
+    const dateRangeLabel = formatDateRange(minDate, maxDate);
+
+    // Anchor cluster visually to its representative median branch tip so the filament connects to a real drawn branch
+    const repAnchor = combinedAnchors[Math.floor(combinedAnchors.length / 2)];
+    let sumWX = 0;
+    let sumWY = 0;
+    for (const a of combinedAnchors) {
+      sumWX += a.branchTipWorldX;
+      sumWY += a.branchTipWorldY;
+    }
+    const focusWorldX = sumWX / combinedAnchors.length;
+    const focusWorldY = sumWY / combinedAnchors.length;
+
+    const repTip = worldToScreen(
+      repAnchor.branchTipWorldX,
+      repAnchor.branchTipWorldY,
+      camera,
+      viewport,
+      parallax
+    );
+    const pendulumX = reducedMotion
+      ? 0
+      : Math.sin(timeSec * 1.05 + repAnchor.swayPhase) *
+        Math.min(2.2, repAnchor.swayAmpWorld) *
+        Math.min(1.1, camera.scale);
+    const attachScreenX = repTip.sx + pendulumX;
+    const attachScreenY = repTip.sy + repAnchor.stringLengthWorld * camera.scale;
+
+    const merged: RenderedClusterNode = {
+      kind: 'cluster',
+      id: `cluster:${combinedAnchors[0].tripId}:${combinedAnchors[combinedAnchors.length - 1].tripId}:${combinedAnchors.length}`,
+      bandId: repAnchor.bandId,
+      tripIds: combinedAnchors.map((a) => a.tripId),
+      anchors: combinedAnchors,
+      count: combinedAnchors.length,
+      minDate,
+      maxDate,
+      dateRangeLabel,
+      focusWorldX,
+      focusWorldY,
+      tipScreenX: repTip.sx,
+      tipScreenY: repTip.sy,
+      attachScreenX,
+      attachScreenY,
+      boxLeft: attachScreenX - clusterMetrics.attachOffsetX,
+      boxTop: attachScreenY - clusterMetrics.attachOffsetY,
+      boxWidth: clusterMetrics.width,
+      boxHeight: clusterMetrics.height,
+    };
+
+    // Replace bestI with merged cluster and remove bestJ
+    items.splice(bestJ, 1);
+    items[bestI] = merged;
+  }
+
+  return items;
+}
+
+/**
+ * Computes a target camera that smoothly zooms into a cluster so its member orbs spread apart cleanly.
+ */
+export function computeClusterZoomCamera(
+  cluster: RenderedClusterNode,
+  viewport: ViewportMetrics,
+  world: TreeWorld,
+  currentScale: number
+): TreeCamera {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const a of cluster.anchors) {
+    minX = Math.min(minX, a.branchTipWorldX);
+    maxX = Math.max(maxX, a.branchTipWorldX);
+    minY = Math.min(minY, a.branchTipWorldY);
+    maxY = Math.max(maxY, a.branchTipWorldY + a.stringLengthWorld);
+  }
+  const spanX = Math.max(180, maxX - minX + 180);
+  const spanY = Math.max(150, maxY - minY + 140);
+  const availW = Math.max(220, viewport.safeRight - viewport.safeLeft);
+  const availH = Math.max(220, viewport.safeBottom - viewport.safeTop);
+  const desiredScale = Math.min(
+    CAMERA_MAX_SCALE,
+    Math.max(
+      currentScale * 1.55,
+      Math.min(availW / spanX, availH / spanY, 1.45)
+    )
+  );
+  return clampCamera(
+    {
+      x: (minX + maxX) * 0.5,
+      y: (minY + maxY) * 0.5,
+      scale: desiredScale,
+    },
+    world
+  );
 }

@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/utils/tripStats.test.ts src/utils/treeWorld.test.ts"
+    "test": "node --import tsx --test src/utils/tripStats.test.ts src/utils/treeWorld.test.ts src/storage/tripRepository.test.ts"
   },
   "dependencies": {
     "lucide-react": "^1.98.0",

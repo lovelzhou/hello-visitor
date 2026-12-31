@@ -25,6 +25,22 @@ export interface TripPaletteSwatch {
   note: string;
 }
 
+export interface TripMediaItem {
+  id: string;
+  tripId: string;
+  kind: 'image' | 'video';
+  mimeType: string;
+  fileName: string;
+  originalSize: number;
+  compressedSize: number;
+  width?: number;
+  height?: number;
+  createdAt: string;
+  /** Runtime ephemeral object URL created from IndexedDB Blob; never persisted to IndexedDB */
+  objectUrl?: string;
+  thumbnailUrl?: string;
+}
+
 export interface Trip {
   id: string;
   title: string;
@@ -42,6 +58,13 @@ export interface Trip {
   palette: TripPaletteSwatch[];
   photoCount: number;
   isDemo: boolean;
+  /** Optional persistent cover media ID stored in IndexedDB media store (M2-01+) */
+  coverMediaId?: string;
+  /** Optional bundled cover key for offline demo seeds or offline eco poster */
+  coverFallbackKey?: string;
+  mediaIds?: string[];
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface YearGroup {
@@ -87,8 +110,26 @@ export interface LeafNode {
   swayAmp: number;
 }
 
+export interface TreeTimeBand {
+  id: string;
+  label: string;
+  startYear: number;
+  endYear: number;
+  minDate: string;
+  maxDate: string;
+  worldYCenter: number;
+  worldYTop: number;
+  worldYBottom: number;
+  tripIds: string[];
+}
+
 export interface TreeAnchor {
   tripId: string;
+  bandId: string;
+  date: string;
+  year: number;
+  rowIndex: number;
+  orderInRow: number;
   index: number;
   branchTipWorldX: number;
   branchTipWorldY: number;
@@ -111,6 +152,7 @@ export interface TreeWorld {
   trunkBaseY: number;
   canopyRadius: number;
   bounds: TreeWorldBounds;
+  timeBands: TreeTimeBand[];
   branches: BranchSegment[];
   leaves: LeafNode[];
   anchors: TreeAnchor[];
@@ -149,6 +191,7 @@ export interface OrbDisplayMetrics {
 
 export interface ProjectedOrb {
   tripId: string;
+  bandId: string;
   tipScreenX: number;
   tipScreenY: number;
   attachScreenX: number;
@@ -158,3 +201,43 @@ export interface ProjectedOrb {
   boxWidth: number;
   boxHeight: number;
 }
+
+export interface RenderedSingleNode {
+  kind: 'single';
+  id: string;
+  tripId: string;
+  bandId: string;
+  anchor: TreeAnchor;
+  tipScreenX: number;
+  tipScreenY: number;
+  attachScreenX: number;
+  attachScreenY: number;
+  boxLeft: number;
+  boxTop: number;
+  boxWidth: number;
+  boxHeight: number;
+}
+
+export interface RenderedClusterNode {
+  kind: 'cluster';
+  id: string;
+  bandId: string;
+  tripIds: string[];
+  anchors: TreeAnchor[];
+  count: number;
+  minDate: string;
+  maxDate: string;
+  dateRangeLabel: string;
+  focusWorldX: number;
+  focusWorldY: number;
+  tipScreenX: number;
+  tipScreenY: number;
+  attachScreenX: number;
+  attachScreenY: number;
+  boxLeft: number;
+  boxTop: number;
+  boxWidth: number;
+  boxHeight: number;
+}
+
+export type RenderedTreeNode = RenderedSingleNode | RenderedClusterNode;
